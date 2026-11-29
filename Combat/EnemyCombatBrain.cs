@@ -172,6 +172,9 @@ public class EnemyCombatBrain : MonoBehaviour
             case State.Choose:
                 UpdateChoose();
                 break;
+            case State.Approach:
+                UpdateApproach();
+                break;
             case State.Pause:
                 UpdatePause();
                 break;
@@ -220,6 +223,15 @@ public class EnemyCombatBrain : MonoBehaviour
 
             case State.Choose:
                 currentAttack = null;
+                mover.StopMoving();
+                break;
+
+            case State.Approach:
+                // Counts down the whole stay, turning included.
+                stateTimer = approachTimeout;
+                break;
+
+            case State.Attack:
                 mover.StopMoving();
                 break;
 
@@ -308,6 +320,49 @@ public class EnemyCombatBrain : MonoBehaviour
         return candidates[candidates.Count - 1];
     }
 
+    // "Can I start the chosen attack yet?" It needs to be in range and roughly facing the player.
+    // The checks run in this order, and the first state change ends the frame (each one returns).
+    private void UpdateApproach()
+    {
+        float distance = DistanceToTarget();
+        mover.Face(target.position);
+
+        // 1. Too close for this attack. There is no backing away yet, so pick another.
+        if (distance < currentAttack.minRange)
+        {
+            ChangeState(State.Choose);
+            return;
+        }
+
+        if (currentAttack.IsInRange(distance))
+        {
+            // 2. In range: stand still, and start once facing. Otherwise keep turning.
+            mover.StopMoving();
+
+            if (IsFacingTarget())
+            {
+                ChangeState(State.Attack);
+                return;
+            }
+        }
+        else
+        {
+            // 3. Still too far. Don't keep walking if something else could start from here.
+            // Only checked out of range, so two in-range attacks cannot swap during a turn.
+            if (HasAttackInRange(distance))
+            {
+                ChangeState(State.Choose);
+                return;
+            }
+
+            mover.MoveTo(target.position);
+        }
+
+        // 4. Last, so an attack that is ready on the final frame still starts.
+        stateTimer -= Time.deltaTime;
+        if (stateTimer <= 0f) ChangeState(State.Choose);
+    }
+
     private void UpdatePause()
     {
         mover.Face(target.position);
@@ -324,6 +379,25 @@ public class EnemyCombatBrain : MonoBehaviour
         Vector3 offset = target.position - transform.position;
         offset.y = 0f;
         return offset.magnitude;
+    }
+
+    // Compared along the ground, because the enemy only turns left and right.
+    private bool IsFacingTarget()
+    {
+        Vector3 toTarget = target.position - transform.position;
+        toTarget.y = 0f;
+        return Vector3.Angle(transform.forward, toTarget) <= facingAngle;
+    }
+
+    // Is there any attack that could start from this distance right now?
+    private bool HasAttackInRange(float distance)
+    {
+        foreach (AttackEntry attack in attacks)
+        {
+            if (attack.IsUsable(distance) && attack.IsInRange(distance)) return true;
+        }
+
+        return false;
     }
 
     private bool TargetAlive()
@@ -353,8 +427,9 @@ public class EnemyCombatBrain : MonoBehaviour
     [ContextMenu("Test: go to Pause")]
     private void TestPause()
     {
-        // Also from Approach, which cannot be left yet: Pause then leads to a new choice.
-        if (Application.isPlaying && (Current == State.Choose || Current == State.Approach))
+        // Also from Attack, which cannot be left yet: Pause then leads to a new choice.
+        bool canPause = Current == State.Choose || Current == State.Approach || Current == State.Attack;
+        if (Application.isPlaying && canPause)
         {
             ChangeState(State.Pause);
         }
