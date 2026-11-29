@@ -62,7 +62,6 @@ public class AttackEntry
 // Used by bosses and normal enemies, so it knows nothing about the body's shape.
 //
 // Idle -> Choose -> Approach -> Attack -> Pause -> Choose, and Stopped when either side dies.
-// (Picking, approaching and attacking are added in later steps.)
 [RequireComponent(typeof(EnemyMover))]
 public class EnemyCombatBrain : MonoBehaviour
 {
@@ -174,6 +173,9 @@ public class EnemyCombatBrain : MonoBehaviour
                 break;
             case State.Approach:
                 UpdateApproach();
+                break;
+            case State.Attack:
+                UpdateAttack();
                 break;
             case State.Pause:
                 UpdatePause();
@@ -341,7 +343,7 @@ public class EnemyCombatBrain : MonoBehaviour
 
             if (IsFacingTarget())
             {
-                ChangeState(State.Attack);
+                StartAttack();
                 return;
             }
         }
@@ -361,6 +363,84 @@ public class EnemyCombatBrain : MonoBehaviour
         // 4. Last, so an attack that is ready on the final frame still starts.
         stateTimer -= Time.deltaTime;
         if (stateTimer <= 0f) ChangeState(State.Choose);
+    }
+
+    // --- Attacking ---
+
+    // Play is called after the state change, not inside it: if it is refused, this moves on to
+    // Pause, and one state change must not start in the middle of another.
+    private void StartAttack()
+    {
+        ChangeState(State.Attack);
+
+        // The methods are passed without (), so the motion can call them later.
+        bool started = currentAttack.motion.Play(
+            target, currentAttack.timing, OnRelease, OnDecisionPoint, OnFinished);
+
+        if (!started)
+        {
+            // No callbacks will come, so staying here would freeze the enemy.
+            Debug.LogWarning($"{name}: the motion for '{currentAttack.name}' refused to play.", this);
+            ChangeState(State.Pause);
+            return;
+        }
+
+        // Applied right away, which matters when the aim is locked from the start.
+        UpdateAttack();
+    }
+
+    // The motion owns the timing. The brain only steers the facing.
+    private void UpdateAttack()
+    {
+        AttackMotion motion = currentAttack.motion;
+
+        // Safety net: if something else stopped the motion (such as disabling it), Cancel is
+        // silent, so OnFinished would never come.
+        if (motion == null || !motion.IsPlaying)
+        {
+            Debug.LogWarning($"{name}: the motion for '{currentAttack.name}' stopped early.", this);
+            ChangeState(State.Pause);
+            return;
+        }
+
+        // Turning stops at the lock, which is the player's chance to dodge.
+        if (motion.IsAimLocked)
+        {
+            mover.StopFacing();
+        }
+        else
+        {
+            mover.Face(motion.AimPoint);
+        }
+    }
+
+    // The motion says "now, from here, aimed there". The direction is worked out at this moment,
+    // because the origin (an arm, a foot) moves during the wind-up.
+    // It can run more than once per attack, so no state change or cooldown here.
+    private void OnRelease(Vector3 origin, Vector3 aimPoint)
+    {
+        if (logStates) Debug.Log($"{name}: release ({currentAttack.name})", this);
+
+        // No lock-on target: that is a player feature.
+        var context = new SkillContext(gameObject, origin, aimPoint - origin, null, targetMask);
+
+        if (!currentAttack.skill.Use(context))
+        {
+            // Most likely a setup mistake. The motion still finishes normally.
+            Debug.LogWarning($"{name}: the skill for '{currentAttack.name}' did not fire.", this);
+        }
+    }
+
+    // After the follow-through. Chaining into another attack would be decided here later.
+    private void OnDecisionPoint()
+    {
+    }
+
+    // The whole attack is over, return included.
+    private void OnFinished()
+    {
+        currentAttack.StartCooldown();
+        ChangeState(State.Pause);
     }
 
     private void UpdatePause()
@@ -420,18 +500,5 @@ public class EnemyCombatBrain : MonoBehaviour
     {
         Gizmos.color = new Color(1f, 0.6f, 0f, 0.8f);
         Gizmos.DrawWireSphere(transform.position, noticeRange);
-    }
-
-    // --- Temporary test: delete once attacks lead into Pause ---
-
-    [ContextMenu("Test: go to Pause")]
-    private void TestPause()
-    {
-        // Also from Attack, which cannot be left yet: Pause then leads to a new choice.
-        bool canPause = Current == State.Choose || Current == State.Approach || Current == State.Attack;
-        if (Application.isPlaying && canPause)
-        {
-            ChangeState(State.Pause);
-        }
     }
 }
