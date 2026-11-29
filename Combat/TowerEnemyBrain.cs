@@ -17,7 +17,7 @@ using UnityEngine;
 //  - Recover: a pause before it can look again.
 // Enemies hurt the player the same way the player hurts enemies: through a SkillContext whose
 // targetMask is the Player layer.
-public class EnemyBrain : MonoBehaviour
+public class TowerEnemyBrain : MonoBehaviour
 {
     public enum State { Idle, Telegraph, Recover }
     public enum AimMode { LockAtStart, TrackThenLock }
