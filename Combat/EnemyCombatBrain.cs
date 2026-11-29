@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+// One attack an enemy can do: WHAT happens (skill), HOW it looks (motion), how long each step
+// takes (timing) and WHEN the enemy chooses it (ranges, cooldown, weight).
+// Serializable, so each enemy has its own list in the Inspector.
+// The skill's own reach is separate: set maxRange comfortably below it by hand.
+[Serializable]
+public class AttackEntry
+{
+    // First field on purpose: Unity uses it to label the list element.
+    [Tooltip("For the Inspector list and logs.")]
+    public string name;
+
+    [Tooltip("The effect. Its own cooldown is not used by enemies.")]
+    public SkillData skill;
+
+    [Tooltip("The motion on this enemy that plays the attack and decides when it fires.")]
+    public AttackMotion motion;
+
+    public AttackTiming timing = new AttackTiming();
+
+    [Header("When to use it (distance along the ground, centre to centre)")]
+    [Tooltip("Not picked while the player is closer than this. 0 = no minimum.")]
+    [Min(0f)] public float minRange = 0f;
+
+    [Tooltip("The enemy gets at least this close before starting it.")]
+    [Min(0f)] public float maxRange = 5f;
+
+    [Tooltip("Seconds after the attack finishes before it can be picked again.")]
+    [Min(0f)] public float cooldown = 3f;
+
+    [Tooltip("How often it is picked compared with the other candidates. 0 = never.")]
+    [Min(0f)] public float weight = 1f;
+
+    // Changes during play, so it is not saved or shown. 0 = ready from the start.
+    private float readyTime;
+
+    private bool IsReady => Time.time >= readyTime;
+
+    // "Can I pick it at all?" Being too far is fine, because the enemy can walk closer.
+    public bool IsUsable(float distance)
+    {
+        return weight > 0f && skill != null && motion != null && IsReady && distance >= minRange;
+    }
+
+    // "Can I start it from here?" Only about distance; IsUsable covers the rest.
+    public bool IsInRange(float distance)
+    {
+        return distance >= minRange && distance <= maxRange;
+    }
+
+    public void StartCooldown()
+    {
+        readyTime = Time.time + cooldown;
+    }
+}
+
+// Decides WHAT a moving, fighting enemy does. It only decides: EnemyMover walks and turns, an
+// AttackMotion runs an attack's timing and aim, and the SkillData does the effect.
+// Used by bosses and normal enemies, so it knows nothing about the body's shape.
+//
+// Idle -> Choose -> Approach -> Attack -> Pause -> Choose, and Stopped when either side dies.
+// (Picking, approaching and attacking are added in later steps.)
+[RequireComponent(typeof(EnemyMover))]
+public class EnemyCombatBrain : MonoBehaviour
+{
+    public enum State { Idle, Choose, Approach, Attack, Pause, Stopped }
+
+    [Header("Target")]
+    [Tooltip("The player.")]
+    [SerializeField] private Transform target;
+
+    [Tooltip("Who the attacks can hurt. Set to the Player layer.")]
+    [SerializeField] private LayerMask targetMask;
+
+    [Header("Attacks")]
+    [SerializeField] private List<AttackEntry> attacks = new List<AttackEntry>();
+
+    [Header("Noticing")]
+    [Tooltip("Starts the fight when the player is this close. 0 = never by distance.")]
+    [SerializeField, Min(0f)] private float noticeRange = 15f;
+
+    [Header("Pause between attacks")]
+    [Tooltip("Shortest wait (s) after an attack.")]
+    [SerializeField, Min(0f)] private float pauseMin = 0.5f;
+
+    [Tooltip("Longest wait (s). If it is below the min, the min is used.")]
+    [SerializeField, Min(0f)] private float pauseMax = 1.5f;
+
+    [Header("Approach")]
+    [Tooltip("How closely (degrees to either side) it must face the player before starting an attack.")]
+    [SerializeField, Range(1f, 180f)] private float facingAngle = 20f;
+
+    [Tooltip("After this many seconds of approaching, it chooses again.")]
+    [SerializeField, Min(0.1f)] private float approachTimeout = 3f;
+
+    [Header("Debug")]
+    [Tooltip("Log every state change to the Console.")]
+    [SerializeField] private bool logStates = true;
+
+    public State Current { get; private set; } = State.Idle;
+
+    public event Action<State> StateChanged; // new state
+
+    private EnemyMover mover;
+    private Health ownHealth;
+    private Health targetHealth;
+    private AttackEntry currentAttack;
+    private float stateTimer;
+
+    // --- Unity ---
+
+    private void Awake()
+    {
+        mover = GetComponent<EnemyMover>();
+        ownHealth = GetComponentInParent<Health>();
+
+        // A prefab cannot hold a scene reference, so an empty slot falls back to the Player tag.
+        if (target == null)
+        {
+            GameObject player = GameObject.FindWithTag("Player");
+            if (player != null) target = player.transform;
+        }
+
+        if (target != null) targetHealth = target.GetComponentInParent<Health>();
+    }
+
+    private void OnEnable()
+    {
+        if (ownHealth != null)
+        {
+            ownHealth.Damaged += OnDamaged;
+            ownHealth.Died += OnFightOver;
+        }
+
+        if (targetHealth != null) targetHealth.Died += OnFightOver;
+
+        ChangeState(State.Idle);
+    }
+
+    private void OnDisable()
+    {
+        if (ownHealth != null)
+        {
+            ownHealth.Damaged -= OnDamaged;
+            ownHealth.Died -= OnFightOver;
+        }
+
+        if (targetHealth != null) targetHealth.Died -= OnFightOver;
+
+        // Motion and mover requests stay active on their own, so they must be stopped here too.
+        CancelCurrentMotion();
+        StopMover();
+    }
+
+    private void Update()
+    {
+        if (target == null) return;
+
+        switch (Current)
+        {
+            case State.Idle:
+                UpdateIdle();
+                break;
+            case State.Choose:
+                UpdateChoose();
+                break;
+            case State.Pause:
+                UpdatePause();
+                break;
+        }
+    }
+
+    // --- Starting the fight ---
+
+    // Leaves Idle and starts fighting. Public so other scripts can wake the enemy
+    // (an arena trigger, a statue). Does nothing in any other state.
+    public void Engage()
+    {
+        if (!isActiveAndEnabled || Current != State.Idle) return;
+        if (target == null || !TargetAlive()) return;
+
+        ChangeState(State.Choose);
+    }
+
+    // Wake on hit, so it cannot be shot from outside its notice range while it stands there.
+    private void OnDamaged(DamageInfo info)
+    {
+        Engage();
+    }
+
+    // The enemy or the player died.
+    private void OnFightOver()
+    {
+        if (Current == State.Stopped) return;
+
+        ChangeState(State.Stopped);
+    }
+
+    // --- States ---
+
+    // Every state change goes through here. Entry actions happen once; the Update methods
+    // only do what has to be repeated every frame.
+    private void ChangeState(State next)
+    {
+        Current = next;
+
+        switch (next)
+        {
+            case State.Idle:
+                StopMover();
+                break;
+
+            case State.Choose:
+                currentAttack = null;
+                mover.StopMoving();
+                break;
+
+            case State.Pause:
+                mover.StopMoving();
+                // UnityEngine.Random is written in full because System also has a Random.
+                stateTimer = UnityEngine.Random.Range(pauseMin, Mathf.Max(pauseMin, pauseMax));
+                break;
+
+            case State.Stopped:
+                // Cancel is silent (no callbacks), so the brain cleans up itself.
+                CancelCurrentMotion();
+                StopMover();
+                break;
+        }
+
+        if (logStates) Debug.Log($"{name}: {next}", this);
+        StateChanged?.Invoke(next);
+    }
+
+    private void UpdateIdle()
+    {
+        if (noticeRange > 0f && DistanceToTarget() <= noticeRange) Engage();
+    }
+
+    private void UpdateChoose()
+    {
+        // Facing is requested every frame, because the player keeps moving.
+        mover.Face(target.position);
+
+        // Picking an attack is added in the next step.
+    }
+
+    private void UpdatePause()
+    {
+        mover.Face(target.position);
+
+        stateTimer -= Time.deltaTime;
+        if (stateTimer <= 0f) ChangeState(State.Choose);
+    }
+
+    // --- Helpers ---
+
+    // Along the ground, so a jumping player does not count as farther away.
+    private float DistanceToTarget()
+    {
+        Vector3 offset = target.position - transform.position;
+        offset.y = 0f;
+        return offset.magnitude;
+    }
+
+    private bool TargetAlive()
+    {
+        return targetHealth == null || !targetHealth.IsDead;
+    }
+
+    private void CancelCurrentMotion()
+    {
+        if (currentAttack != null && currentAttack.motion != null) currentAttack.motion.Cancel();
+    }
+
+    private void StopMover()
+    {
+        mover.StopMoving();
+        mover.StopFacing();
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = new Color(1f, 0.6f, 0f, 0.8f);
+        Gizmos.DrawWireSphere(transform.position, noticeRange);
+    }
+
+    // --- Temporary test: delete once attacks lead into Pause ---
+
+    [ContextMenu("Test: go to Pause")]
+    private void TestPause()
+    {
+        if (Application.isPlaying && Current == State.Choose) ChangeState(State.Pause);
+    }
+}
