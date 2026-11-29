@@ -110,6 +110,11 @@ public class EnemyCombatBrain : MonoBehaviour
     private AttackEntry currentAttack;
     private float stateTimer;
 
+    // Candidate lists for choosing. Kept and cleared instead of made new, because Choose can
+    // run every frame while nothing is usable.
+    private readonly List<AttackEntry> usableAttacks = new List<AttackEntry>();
+    private readonly List<AttackEntry> inRangeAttacks = new List<AttackEntry>();
+
     // --- Unity ---
 
     private void Awake()
@@ -231,7 +236,11 @@ public class EnemyCombatBrain : MonoBehaviour
                 break;
         }
 
-        if (logStates) Debug.Log($"{name}: {next}", this);
+        if (logStates)
+        {
+            string attackText = currentAttack != null ? $" ({currentAttack.name})" : "";
+            Debug.Log($"{name}: {next}{attackText} at distance {(target != null ? DistanceToTarget() : 0f):F1}", this);
+        }
         StateChanged?.Invoke(next);
     }
 
@@ -245,7 +254,58 @@ public class EnemyCombatBrain : MonoBehaviour
         // Facing is requested every frame, because the player keeps moving.
         mover.Face(target.position);
 
-        // Picking an attack is added in the next step.
+        AttackEntry chosen = ChooseAttack(DistanceToTarget());
+        if (chosen == null) return; // nothing usable: keep watching and try again next frame
+
+        // Set before the change, so the new state (and the log) already has it.
+        currentAttack = chosen;
+
+        // Always through Approach, even when already in range: it checks range and facing.
+        ChangeState(State.Approach);
+    }
+
+    // --- Choosing ---
+
+    // Only decides: it does not move the enemy or change state. Returns null if nothing is usable.
+    // Attacks that can start from here come first; otherwise any usable one, to walk closer for.
+    private AttackEntry ChooseAttack(float distance)
+    {
+        usableAttacks.Clear();
+        inRangeAttacks.Clear();
+
+        foreach (AttackEntry attack in attacks)
+        {
+            if (!attack.IsUsable(distance)) continue;
+
+            usableAttacks.Add(attack);
+            if (attack.IsInRange(distance)) inRangeAttacks.Add(attack);
+        }
+
+        return PickWeighted(inRangeAttacks.Count > 0 ? inRangeAttacks : usableAttacks);
+    }
+
+    // A random pick where a bigger weight gets a bigger share. Picture the weights as pieces of
+    // one line: roll a point on the line and take the piece it lands in.
+    // Static and separate, because it only needs the candidates it is given.
+    private static AttackEntry PickWeighted(List<AttackEntry> candidates)
+    {
+        if (candidates.Count == 0) return null;
+
+        float total = 0f;
+        foreach (AttackEntry attack in candidates)
+        {
+            total += attack.weight;
+        }
+
+        float roll = UnityEngine.Random.Range(0f, total);
+        foreach (AttackEntry attack in candidates)
+        {
+            roll -= attack.weight;
+            if (roll <= 0f) return attack;
+        }
+
+        // Only reached if float rounding leaves a tiny bit over.
+        return candidates[candidates.Count - 1];
     }
 
     private void UpdatePause()
@@ -293,6 +353,10 @@ public class EnemyCombatBrain : MonoBehaviour
     [ContextMenu("Test: go to Pause")]
     private void TestPause()
     {
-        if (Application.isPlaying && Current == State.Choose) ChangeState(State.Pause);
+        // Also from Approach, which cannot be left yet: Pause then leads to a new choice.
+        if (Application.isPlaying && (Current == State.Choose || Current == State.Approach))
+        {
+            ChangeState(State.Pause);
+        }
     }
 }
