@@ -34,6 +34,13 @@ public class AttackEntry
     [Tooltip("How often it is picked compared with the other candidates. 0 = never.")]
     [Min(0f)] public float weight = 1f;
 
+    [Header("Approach")]
+    [Tooltip("Speed while walking or rushing into range for this attack. 0 = the mover's normal speed.")]
+    [Min(0f)] public float approachSpeed = 0f;
+
+    [Tooltip("Keeps approaching even if another attack could start on the way. For rushes.")]
+    public bool commitToApproach = false;
+
     // Changes during play, so it is not saved or shown. 0 = ready from the start.
     private float readyTime;
 
@@ -416,15 +423,15 @@ public class EnemyCombatBrain : MonoBehaviour
         }
         else
         {
-            // 3. Still too far. Don't keep walking if something else could start from here.
+            // 3. Still too far. Unless committed, don't keep going if another attack could start here.
             // Only checked out of range, so two in-range attacks cannot swap during a turn.
-            if (HasAttackInRange(distance))
+            if (!currentAttack.commitToApproach && HasAttackInRange(distance))
             {
                 ChangeState(State.Choose);
                 return;
             }
 
-            mover.MoveTo(target.position);
+            mover.MoveTo(target.position, currentAttack.approachSpeed);
         }
 
         // 4. Last, so an attack that is ready on the final frame still starts.
