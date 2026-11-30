@@ -34,6 +34,7 @@ public class EnemyMover : MonoBehaviour
 
     private Vector3 movePoint;
     private Vector3 facePoint;
+    private float requestedSpeed; // top speed for the current move request
     private bool hasMovePoint;
     private bool hasFacePoint;
 
@@ -42,9 +43,18 @@ public class EnemyMover : MonoBehaviour
 
     // --- Requests ---
 
+    // Moves at the normal speed.
     public void MoveTo(Vector3 point)
     {
+        MoveTo(point, moveSpeed);
+    }
+
+    // The speed belongs to this request only, so nothing has to be reset afterwards.
+    // 0 or less = the normal speed.
+    public void MoveTo(Vector3 point, float speed)
+    {
         movePoint = point;
+        requestedSpeed = speed > 0f ? speed : moveSpeed;
         hasMovePoint = true;
     }
 
@@ -128,7 +138,7 @@ public class EnemyMover : MonoBehaviour
         // The fastest speed that can still brake in the distance left. Without this, a low
         // deceleration would carry it past the point and make it walk back and forth.
         float brakingSpeed = Mathf.Sqrt(2f * deceleration * (distance - arrivalDistance * 0.5f));
-        float speed = Mathf.Min(moveSpeed, brakingSpeed);
+        float speed = Mathf.Min(requestedSpeed, brakingSpeed);
 
         return offset / distance * speed;
     }
