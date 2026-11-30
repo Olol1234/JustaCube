@@ -27,4 +27,9 @@ public class HumanoidWalkStyle : ScriptableObject
     [Header("Body")]
     [Tooltip("How far the body drops at full stride.")]
     public float bobHeight = 0.3f;
+
+    [Tooltip("Degrees the upper body bends at the waist while walking. Positive leans forward, negative leans back.")]
+    [Range(-45f, 45f)] public float lean = 0f;
+    [Tooltip("How much the arms ignore the lean. 0 = they tilt with the body and trail behind, 1 = they hang as if upright.")]
+    [Range(0f, 1f)] public float armLeanCounter = 0f;
 }

@@ -82,10 +82,17 @@ public class HumanoidWalkPose : MonoBehaviour
         rig.KneeLeft.Pose(Swing(leftKnee));
         rig.KneeRight.Pose(Swing(rightKnee));
 
+        // Only the upper body leans: the legs hang from the hips, not the waist.
+        float lean = style.lean * walkWeight;
+        rig.Waist.Pose(Swing(lean));
+
+        // The arms are children of the waist, so this turns them back by part or all of the lean.
+        float armCounter = -lean * style.armLeanCounter;
+
         // Lower the arm first, then swing it opposite to the leg on the same side.
         float arm = sin * style.armSwing * walkWeight;
-        rig.ShoulderLeft.Pose(Swing(arm) * Quaternion.Euler(0f, 0f, style.armDownAngle));
-        rig.ShoulderRight.Pose(Swing(-arm) * Quaternion.Euler(0f, 0f, -style.armDownAngle));
+        rig.ShoulderLeft.Pose(Swing(armCounter + arm) * Quaternion.Euler(0f, 0f, style.armDownAngle));
+        rig.ShoulderRight.Pose(Swing(armCounter - arm) * Quaternion.Euler(0f, 0f, -style.armDownAngle));
 
         // An elbow bends only while its own arm is in front: most at the front of the swing.
         float leftElbow = Mathf.Max(0f, -sin) * style.elbowBend * walkWeight;
