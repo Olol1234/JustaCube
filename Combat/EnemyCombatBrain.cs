@@ -95,6 +95,30 @@ public class EnemyCombatBrain : MonoBehaviour
     [Tooltip("After this many seconds of approaching, it chooses again.")]
     [SerializeField, Min(0.1f)] private float approachTimeout = 3f;
 
+    [Header("Repositioning")]
+    [Tooltip("Beyond this distance it walks straight at the player.")]
+    [SerializeField, Min(0f)] private float farDistance = 8f;
+
+    [Tooltip("Inside this distance it circles. Keep it above the shortest attack's min range.")]
+    [SerializeField, Min(0f)] private float nearDistance = 5f;
+
+    [Tooltip("Chance to walk straight closer while between the near and far distances.")]
+    [SerializeField, Range(0f, 1f)] private float straightChance = 0.3f;
+
+    // Walking angles, measured from the direction to the player: 0 = straight in,
+    // 90 = circling, 180 = straight back. It faces where it walks, so over 90 turns it away.
+    [Tooltip("Walking angle beyond the far distance.")]
+    [SerializeField, Range(0f, 180f)] private float farAngle = 0f;
+
+    [Tooltip("Walking angle between the near and far distances.")]
+    [SerializeField, Range(0f, 180f)] private float middleAngle = 60f;
+
+    [Tooltip("Walking angle inside the near distance. Over 90 opens up distance.")]
+    [SerializeField, Range(0f, 180f)] private float nearAngle = 90f;
+
+    [Tooltip("How far ahead the move point is put. Too short and the mover starts braking.")]
+    [SerializeField, Min(0.5f)] private float stepDistance = 3f;
+
     [Header("Debug")]
     [Tooltip("Log every state change to the Console.")]
     [SerializeField] private bool logStates = true;
@@ -108,6 +132,10 @@ public class EnemyCombatBrain : MonoBehaviour
     private Health targetHealth;
     private AttackEntry currentAttack;
     private float stateTimer;
+
+    // The reposition plan: decided once, then followed, so it doesn't jitter between sides.
+    private float strafeSide = 1f; // +1 or -1, multiplies the walking angle
+    private bool goStraight;
 
     // Candidate lists for choosing. Kept and cleared instead of made new, because Choose can
     // run every frame while nothing is usable.
@@ -192,6 +220,7 @@ public class EnemyCombatBrain : MonoBehaviour
         if (!isActiveAndEnabled || Current != State.Idle) return;
         if (target == null || !TargetAlive()) return;
 
+        RollRepositionPlan();
         ChangeState(State.Choose);
     }
 
@@ -225,7 +254,6 @@ public class EnemyCombatBrain : MonoBehaviour
 
             case State.Choose:
                 currentAttack = null;
-                mover.StopMoving();
                 break;
 
             case State.Approach:
@@ -238,9 +266,10 @@ public class EnemyCombatBrain : MonoBehaviour
                 break;
 
             case State.Pause:
-                mover.StopMoving();
                 // UnityEngine.Random is written in full because System also has a Random.
                 stateTimer = UnityEngine.Random.Range(pauseMin, Mathf.Max(pauseMin, pauseMax));
+                // A new plan after each attack. Choose keeps it, so a longer wait walks the same way.
+                RollRepositionPlan();
                 break;
 
             case State.Stopped:
@@ -265,17 +294,55 @@ public class EnemyCombatBrain : MonoBehaviour
 
     private void UpdateChoose()
     {
-        // Facing is requested every frame, because the player keeps moving.
-        mover.Face(target.position);
-
         AttackEntry chosen = ChooseAttack(DistanceToTarget());
-        if (chosen == null) return; // nothing usable: keep watching and try again next frame
+        if (chosen == null)
+        {
+            Reposition(); // nothing usable: walk around and try again next frame
+            return;
+        }
 
         // Set before the change, so the new state (and the log) already has it.
         currentAttack = chosen;
 
         // Always through Approach, even when already in range: it checks range and facing.
         ChangeState(State.Approach);
+    }
+
+    // --- Repositioning ---
+
+    // Walks around while waiting to attack. Call it every frame, because the player keeps moving.
+    // The point stays a step ahead, so the mover never gets close enough to brake.
+    private void Reposition()
+    {
+        float distance = DistanceToTarget();
+
+        // Once this close, drop the straight walk. Otherwise drifting back out
+        // would make it twitch between walking straight and circling.
+        if (distance < nearDistance) goStraight = false;
+
+        Vector3 toTarget = target.position - transform.position;
+        toTarget.y = 0f;
+
+        // Rotating around the up axis turns the direction left or right, depending on the side.
+        Quaternion turn = Quaternion.AngleAxis(PickWalkAngle(distance) * strafeSide, Vector3.up);
+        Vector3 walkPoint = transform.position + turn * toTarget.normalized * stepDistance;
+
+        mover.MoveTo(walkPoint);
+        mover.Face(walkPoint); // the body faces where it walks; the head watches the player
+    }
+
+    private float PickWalkAngle(float distance)
+    {
+        if (distance > farDistance) return farAngle;
+        if (distance < nearDistance) return nearAngle;
+
+        return goStraight ? 0f : middleAngle;
+    }
+
+    private void RollRepositionPlan()
+    {
+        strafeSide = UnityEngine.Random.value < 0.5f ? -1f : 1f;
+        goStraight = UnityEngine.Random.value < straightChance;
     }
 
     // --- Choosing ---
@@ -445,7 +512,7 @@ public class EnemyCombatBrain : MonoBehaviour
 
     private void UpdatePause()
     {
-        mover.Face(target.position);
+        Reposition();
 
         stateTimer -= Time.deltaTime;
         if (stateTimer <= 0f) ChangeState(State.Choose);
