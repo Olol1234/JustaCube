@@ -144,10 +144,9 @@ public class EnemyCombatBrain : MonoBehaviour
     private float strafeSide = 1f; // +1 or -1, multiplies the walking angle
     private bool goStraight;
 
-    // Candidate lists for choosing. Kept and cleared instead of made new, because Choose can
+    // Candidate list for choosing. Kept and cleared instead of made new, because Choose can
     // run every frame while nothing is usable.
     private readonly List<AttackEntry> usableAttacks = new List<AttackEntry>();
-    private readonly List<AttackEntry> inRangeAttacks = new List<AttackEntry>();
 
     // --- Unity ---
 
@@ -355,21 +354,17 @@ public class EnemyCombatBrain : MonoBehaviour
     // --- Choosing ---
 
     // Only decides: it does not move the enemy or change state. Returns null if nothing is usable.
-    // Attacks that can start from here come first; otherwise any usable one, to walk closer for.
+    // Weight decides among all usable attacks. Being too far is fine: Approach walks into range.
     private AttackEntry ChooseAttack(float distance)
     {
         usableAttacks.Clear();
-        inRangeAttacks.Clear();
 
         foreach (AttackEntry attack in attacks)
         {
-            if (!attack.IsUsable(distance)) continue;
-
-            usableAttacks.Add(attack);
-            if (attack.IsInRange(distance)) inRangeAttacks.Add(attack);
+            if (attack.IsUsable(distance)) usableAttacks.Add(attack);
         }
 
-        return PickWeighted(inRangeAttacks.Count > 0 ? inRangeAttacks : usableAttacks);
+        return PickWeighted(usableAttacks);
     }
 
     // A random pick where a bigger weight gets a bigger share. Picture the weights as pieces of
