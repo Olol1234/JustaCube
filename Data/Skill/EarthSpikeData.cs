@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 // The earth spike skill: the cube slams down, then a line of spikes erupts one after another in
@@ -81,9 +82,51 @@ public class EarthSpikeData : SkillData
     // Called by the slam at the moment of impact.
     void SpawnSpikes(Vector3 origin, Vector3 direction, GameObject owner, LayerMask targetMask)
     {
-        // The runner plays the whole line by itself and destroys itself when done.
-        // Same idea as Projectile.Init: hand it the asset, where, which way, who fired, who it can hurt.
+        // The runner plays the whole cast by itself and destroys itself when done.
+        // It gets the list of spikes, how they move, who fired and who they can hurt.
         var runner = new GameObject("EarthSpikeRunner").AddComponent<EarthSpikeRunner>();
-        runner.Init(this, origin, direction, owner, targetMask);
+        runner.Init(BuildLine(origin, direction), BuildStyle(), owner, targetMask);
+    }
+
+    // The line pattern: one spike per segment, each starting a little after the one before.
+    List<SpikeSpec> BuildLine(Vector3 origin, Vector3 direction)
+    {
+        var specs = new List<SpikeSpec>(segmentCount);
+        Quaternion rotation = Quaternion.LookRotation(direction);
+
+        for (int i = 0; i < segmentCount; i++)
+        {
+            Vector3 flatPos = origin + direction * (startOffset + i * segmentSpacing);
+
+            GroundResult result = EarthSpikeRunner.FindGround(flatPos, groundMask, out Vector3 groundPoint);
+
+            // A block in the way means a wall: the line stops here.
+            if (result == GroundResult.Blocked) break;
+            // No ground under this spike (a pit): skip it, the line carries on past the gap.
+            if (result == GroundResult.NoGround) continue;
+
+            specs.Add(new SpikeSpec
+            {
+                groundPoint = groundPoint,
+                size = spikeSize,
+                rotation = rotation,
+                startDelay = i * staggerDelay,
+            });
+        }
+
+        return specs;
+    }
+
+    SpikeStyle BuildStyle()
+    {
+        return new SpikeStyle
+        {
+            riseTime = riseTime,
+            riseCurve = riseCurve,
+            holdTime = holdTime,
+            lowerTime = lowerTime,
+            damage = damage,
+            prefab = spikePrefab,
+        };
     }
 }
