@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // A humanoid's two-hand slam: both arms rise overhead, slam forward and down, hold, then blend
-// back to the walk pose. Poses the waist, both shoulders and both elbows. Release = the root.
+// back to the walk pose. Poses the waist, arms and legs (a squat). Release = the root.
 [DefaultExecutionOrder(50)]
 [RequireComponent(typeof(HumanoidRig))]
 public class HumanoidTwoHandSlamMotion : AttackMotion
@@ -23,6 +23,9 @@ public class HumanoidTwoHandSlamMotion : AttackMotion
     [Tooltip("Degrees the torso leans. Positive = forward, negative = back.")]
     [SerializeField, Range(-45f, 90f)] private float raisedWaistAngle = -15f;
 
+    [Tooltip("Degrees each thigh swings forward for a crouch. The knee bends kneeRatio times this.")]
+    [SerializeField, Range(0f, 80f)] private float raisedSquatAngle = 10f;
+
     [Header("Impact pose")]
     [Tooltip("Where the right upper arm points at impact, in the boss's space. The left arm is mirrored.")]
     [SerializeField] private Vector3 impactArmDirection = new Vector3(0.2f, -1f, 0.7f);
@@ -32,6 +35,13 @@ public class HumanoidTwoHandSlamMotion : AttackMotion
 
     [Tooltip("Degrees the torso leans at impact. Positive = forward.")]
     [SerializeField, Range(-45f, 90f)] private float impactWaistAngle = 70f;
+
+    [Tooltip("Degrees each thigh swings forward at impact. Foot grounding lowers the body to match.")]
+    [SerializeField, Range(0f, 80f)] private float impactSquatAngle = 55f;
+
+    [Header("Legs")]
+    [Tooltip("Knee bend = squat angle x this. 2 keeps the foot under the hip when thigh and shin match.")]
+    [SerializeField, Range(0f, 3f)] private float kneeRatio = 2f;
 
     [Header("Slam (during locked)")]
     [Tooltip("From raised (0) to impact (1) over the locked time. Reach 1 before the end of the time.")]
@@ -63,6 +73,28 @@ public class HumanoidTwoHandSlamMotion : AttackMotion
 
         PoseArm(rig.ShoulderRight, rig.ElbowRight, 1f, weight, slam);
         PoseArm(rig.ShoulderLeft, rig.ElbowLeft, -1f, weight, slam);
+
+        // The squat lifts the soles, and HumanoidFootGrounding (runs later) lowers the body to match.
+        PoseLeg(rig.HipRight, rig.KneeRight, weight, slam);
+        PoseLeg(rig.HipLeft, rig.KneeLeft, weight, slam);
+    }
+
+    private void PoseLeg(RigJoint hipJoint, RigJoint kneeJoint, float weight, float slam)
+    {
+        Transform hip = hipJoint.Pivot;
+        Transform knee = kneeJoint.Pivot;
+        if (hip == null || knee == null) return;
+
+        Quaternion walkHip = hip.localRotation;
+        Quaternion walkKnee = knee.localRotation;
+
+        // Negative X swings the thigh forward, positive X bends the knee.
+        float angle = Mathf.Lerp(raisedSquatAngle, impactSquatAngle, slam);
+        Quaternion squatHip = Quaternion.Euler(-angle, 0f, 0f) * hipJoint.RestRotation;
+        Quaternion squatKnee = Quaternion.Euler(angle * kneeRatio, 0f, 0f) * kneeJoint.RestRotation;
+
+        hip.localRotation = Quaternion.Slerp(walkHip, squatHip, weight);
+        knee.localRotation = Quaternion.Slerp(walkKnee, squatKnee, weight);
     }
 
     private void PoseWaist(float weight, float slam)
