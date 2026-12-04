@@ -46,6 +46,12 @@ public class SpikeBurstData : SkillData
     [Tooltip("Prefab of one spike's visual (1x1x1 at scale 1, pivot in the center, no collider). Empty = a plain cube.")]
     public GameObject spikePrefab;
 
+    [Header("Knockback")]
+    [Tooltip("How hard a hit pushes the target away from the owner (the player's launch speed). 0 = no push.")]
+    [Min(0f)] public float knockbackStrength = 0f;
+    [Tooltip("Extra seconds the target stays stunned after landing, on top of its own recovery.")]
+    [Min(0f)] public float knockbackStunTime = 0f;
+
     [Header("Surface")]
     [Tooltip("Layers a spike can rise from (the ground layer). A spot inside a block or over a pit is skipped.")]
     public LayerMask groundMask;
@@ -64,7 +70,7 @@ public class SpikeBurstData : SkillData
             TryPlaceSpike(origin, placed, specs);
 
         var runner = new GameObject("EarthSpikeRunner").AddComponent<EarthSpikeRunner>();
-        runner.Init(specs, BuildStyle(), ctx.owner, ctx.targetMask);
+        runner.Init(specs, BuildStyle(origin), ctx.owner, ctx.targetMask);
         return true;
     }
 
@@ -122,7 +128,8 @@ public class SpikeBurstData : SkillData
         }
     }
 
-    SpikeStyle BuildStyle()
+    // centre = the owner's position at the cast; hits push away from it.
+    SpikeStyle BuildStyle(Vector3 centre)
     {
         return new SpikeStyle
         {
@@ -132,6 +139,9 @@ public class SpikeBurstData : SkillData
             lowerTime = lowerTime,
             damage = damage,
             prefab = spikePrefab,
+            knockbackStrength = knockbackStrength,
+            knockbackStunTime = knockbackStunTime,
+            knockbackCentre = centre,
         };
     }
 }

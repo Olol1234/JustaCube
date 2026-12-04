@@ -19,6 +19,11 @@ public struct SpikeStyle
     public float lowerTime;
     public float damage;
     public GameObject prefab;     // empty = a plain cube
+
+    // Optional push with each hit, flat and away from knockbackCentre. Strength 0 = no push.
+    public float knockbackStrength;
+    public float knockbackStunTime;
+    public Vector3 knockbackCentre;
 }
 
 public enum GroundResult { Found, Blocked, NoGround }
@@ -170,7 +175,21 @@ public class EarthSpikeRunner : MonoBehaviour
             // Each target is hurt at most once per cast, by all the spikes together.
             if (!alreadyHit.Add(health)) continue;
 
-            health.TakeDamage(new DamageInfo(style.damage, source));
+            health.TakeDamage(new DamageInfo(style.damage, source, KnockbackFor(health.transform.position, spec)));
         }
+    }
+
+    // The push for one target: flat, away from the centre. Worked out at hit time, where the target is.
+    private KnockbackInfo KnockbackFor(Vector3 targetPos, SpikeSpec spec)
+    {
+        if (style.knockbackStrength <= 0f) return KnockbackInfo.None;
+
+        Vector3 away = targetPos - style.knockbackCentre;
+        away.y = 0f;
+
+        // Target exactly on the centre: push along the spike's facing instead.
+        if (away.sqrMagnitude < 0.0001f) away = spec.rotation * Vector3.forward;
+
+        return new KnockbackInfo(away, style.knockbackStrength, style.knockbackStunTime);
     }
 }
