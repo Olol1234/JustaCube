@@ -41,6 +41,12 @@ public class EarthSpikeData : SkillData
     [Tooltip("Prefab of one spike's visual (1x1x1 at scale 1, pivot in the center). Needs no collider, the runner does the hit test. Empty = a plain cube.")]
     public GameObject spikePrefab;
 
+    [Header("Knockback")]
+    [Tooltip("How hard a hit pushes the target away from the caster (the player's launch speed). 0 = no push.")]
+    [Min(0f)] public float knockbackStrength = 0f;
+    [Tooltip("Extra seconds the target stays stunned after landing, on top of its own recovery.")]
+    [Min(0f)] public float knockbackStunTime = 0f;
+
     [Header("Surface")]
     [Tooltip("Layers a spike can rise from (the ground / block layer). A block in the line's path stops it.")]
     public LayerMask groundMask;
@@ -85,7 +91,7 @@ public class EarthSpikeData : SkillData
         // The runner plays the whole cast by itself and destroys itself when done.
         // It gets the list of spikes, how they move, who fired and who they can hurt.
         var runner = new GameObject("EarthSpikeRunner").AddComponent<EarthSpikeRunner>();
-        runner.Init(BuildLine(origin, direction), BuildStyle(), owner, targetMask);
+        runner.Init(BuildLine(origin, direction), BuildStyle(origin), owner, targetMask);
     }
 
     // The line pattern: one spike per segment, each starting a little after the one before.
@@ -117,7 +123,8 @@ public class EarthSpikeData : SkillData
         return specs;
     }
 
-    SpikeStyle BuildStyle()
+    // centre = the caster's position at impact; hits push away from it.
+    SpikeStyle BuildStyle(Vector3 centre)
     {
         return new SpikeStyle
         {
@@ -127,6 +134,9 @@ public class EarthSpikeData : SkillData
             lowerTime = lowerTime,
             damage = damage,
             prefab = spikePrefab,
+            knockbackStrength = knockbackStrength,
+            knockbackStunTime = knockbackStunTime,
+            knockbackCentre = centre,
         };
     }
 }
