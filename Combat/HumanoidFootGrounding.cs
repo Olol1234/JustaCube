@@ -20,6 +20,10 @@ public class HumanoidFootGrounding : MonoBehaviour
         set => weight = Mathf.Clamp01(value);
     }
 
+    // Raises "the floor" for the feet, in this object's units (a jump). 0 = on the ground.
+    // Whoever sets it must put it back to 0.
+    public float HeightOffset { get; set; }
+
     private void Awake()
     {
         rig = GetComponent<HumanoidRig>();
@@ -35,7 +39,7 @@ public class HumanoidFootGrounding : MonoBehaviour
         Transform hips = rig.Hips.Pivot;
         if (!rig.HasFeet || hips == null || weight <= 0f) return;
 
-        float correction = (rig.RestSoleHeight - rig.LowestSoleHeight()) * weight;
+        float correction = (rig.RestSoleHeight + HeightOffset - rig.LowestSoleHeight()) * weight;
 
         // Added to where the hips already are, so other hip movement is kept.
         // The rig resets the hips every Update, so this never piles up.
