@@ -1,8 +1,9 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 
-// A two-hand slam with a hop in place: crouch while tracking, jump during locked, land on the
-// release. Only the body rises (through foot grounding's height offset); the root stays put.
+// A two-hand slam with a jump: crouch while tracking, jump during locked, land on the release.
+// The body rises through foot grounding's height offset. With a leap distance, the motion also
+// asks the mover to carry the root to the landing spot (the aim point frozen at the lock).
 [DefaultExecutionOrder(50)]
 [RequireComponent(typeof(HumanoidFootGrounding))]
 public class HumanoidJumpSlamMotion : HumanoidPoseMotion
@@ -37,6 +38,16 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
     [Tooltip("Height over the locked time, 0 to 1. Land (back to 0) when the slam curve reaches 1.")]
     [SerializeField] private AnimationCurve heightCurve = new AnimationCurve(
         new Keyframe(0f, 0f, 0f, 4.4f), new Keyframe(0.45f, 1f, 0f, 0f), new Keyframe(0.9f, 0f, -4.4f, 0f));
+
+    [Tooltip("Furthest the root travels toward the target during the jump. 0 = hop in place.")]
+    [SerializeField, Min(0f)] private float maxLeapDistance = 0f;
+
+    [Tooltip("The leap lands this far short of the target, so the boss doesn't land on top of it.")]
+    [SerializeField, Min(0f)] private float landingGap = 1f;
+
+    [Tooltip("How far along the leap the root is over the locked time, 0 to 1. Arrive (1) when the feet land.")]
+    [SerializeField] private AnimationCurve travelCurve = new AnimationCurve(
+        new Keyframe(0f, 0f, 0f, 1.11f), new Keyframe(0.9f, 1f, 1.11f, 0f));
 
     [Tooltip("The part of the locked time spent going from the crouch to the air pose (takeoff). Keep it below where the slam curve starts.")]
     [FormerlySerializedAs("armSwingPortion")]
@@ -93,6 +104,12 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
     [SerializeField] private bool drawArmDirections = false;
 
     private HumanoidFootGrounding grounding;
+    private EnemyMover mover;   // optional: without one the jump is always a hop in place
+
+    private bool leapPlanned;   // the landing spot is chosen once, on the first locked frame
+    private bool driving;       // the mover is carrying the root
+    private Vector3 leapStart;
+    private Vector3 leapEnd;
 
     private BodyPose Crouch => new BodyPose(crouchArmDirection, crouchElbowBend, crouchWaistAngle, crouchSquatAngle);
     private BodyPose Air => new BodyPose(airArmDirection, airElbowBend, airWaistAngle, airSquatAngle);
@@ -102,6 +119,7 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
     {
         base.Awake();
         grounding = GetComponent<HumanoidFootGrounding>();
+        mover = GetComponent<EnemyMover>();
     }
 
     protected override void OnPose(AttackPhase phase, float progress)
@@ -115,6 +133,7 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
             case AttackPhase.Tracking:
                 weight = crouchCurve.Evaluate(Mathf.Clamp01(progress / crouchPortion));
                 pose = Crouch;
+                leapPlanned = false;
                 break;
             case AttackPhase.Locked:
                 weight = 1f;
@@ -122,6 +141,7 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
                     ? Takeoff(takeoffCurve.Evaluate(progress / takeoffPortion))
                     : BodyPose.Lerp(Air, Impact, slamCurve.Evaluate(progress));
                 height = heightCurve.Evaluate(progress);
+                UpdateLeap(progress);
                 break;
             case AttackPhase.Return:
                 weight = 1f - lowerCurve.Evaluate(progress);
@@ -133,8 +153,47 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
                 break;
         }
 
+        // Landed (or not leaping): hand the root back to the brain.
+        if (phase != AttackPhase.Locked) StopDriving();
+
         ApplyPose(pose, weight, kneeRatio, drawArmDirections);
         grounding.HeightOffset = jumpHeight * Mathf.Max(0f, height);
+    }
+
+    private void UpdateLeap(float progress)
+    {
+        if (!leapPlanned)
+        {
+            PlanLeap();
+            leapPlanned = true;
+        }
+        if (leapEnd == leapStart) return; // a hop in place
+
+        // The motion only asks; the mover still moves the root, so walls block the leap.
+        mover.DriveTo(Vector3.Lerp(leapStart, leapEnd, travelCurve.Evaluate(progress)));
+        driving = true;
+    }
+
+    // From where the jump starts toward the aim point (frozen at the lock), along the ground.
+    private void PlanLeap()
+    {
+        leapStart = transform.position;
+        leapEnd = leapStart;
+        if (mover == null || maxLeapDistance <= 0f) return;
+
+        Vector3 offset = AimPoint - leapStart;
+        offset.y = 0f;
+        float distance = Mathf.Min(offset.magnitude - landingGap, maxLeapDistance);
+        if (distance <= 0f) return; // already close enough: hop in place
+
+        leapEnd = leapStart + offset.normalized * distance;
+    }
+
+    private void StopDriving()
+    {
+        if (!driving) return;
+        mover.StopMoving();
+        driving = false;
     }
 
     // Crouch -> air. The arms go the long way, through swingThroughDirection (in front):
@@ -155,7 +214,9 @@ public class HumanoidJumpSlamMotion : HumanoidPoseMotion
 
     protected override void OnStopped()
     {
-        // A cancel mid-air (death) must not leave the body floating.
+        // A cancel mid-air (death) must not leave the body floating or the mover still driving.
         grounding.HeightOffset = 0f;
+        StopDriving();
+        leapPlanned = false;
     }
 }

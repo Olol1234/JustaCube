@@ -33,9 +33,11 @@ public class EnemyMover : MonoBehaviour
     private CharacterController controller;
 
     private Vector3 movePoint;
+    private Vector3 drivePoint;
     private Vector3 facePoint;
     private float requestedSpeed; // top speed for the current move request
     private bool hasMovePoint;
+    private bool hasDrivePoint;
     private bool hasFacePoint;
 
     private Vector3 horizontalVelocity;
@@ -56,11 +58,24 @@ public class EnemyMover : MonoBehaviour
         movePoint = point;
         requestedSpeed = speed > 0f ? speed : moveSpeed;
         hasMovePoint = true;
+        hasDrivePoint = false;
+    }
+
+    // Be exactly at this point (along the ground) after this frame's move: no speed limit or
+    // acceleration, for a motion that times the move itself (a leap). Walls still block it.
+    // Send it every frame; it ends with StopMoving or another move request, with no slide.
+    public void DriveTo(Vector3 point)
+    {
+        drivePoint = point;
+        hasDrivePoint = true;
+        hasMovePoint = false;
+        horizontalVelocity = Vector3.zero;
     }
 
     public void StopMoving()
     {
         hasMovePoint = false;
+        hasDrivePoint = false;
     }
 
     public void Face(Vector3 point)
@@ -97,12 +112,14 @@ public class EnemyMover : MonoBehaviour
         RunTest();
 
         UpdateFacing(deltaTime);
-        UpdateHorizontalVelocity(deltaTime);
+        if (!hasDrivePoint) UpdateHorizontalVelocity(deltaTime);
         UpdateVerticalSpeed(deltaTime);
 
+        // A drive goes straight to its point; otherwise move by the eased velocity.
+        Vector3 horizontalStep = hasDrivePoint ? FlatOffsetTo(drivePoint) : horizontalVelocity * deltaTime;
+
         // One Move per frame, so isGrounded describes the whole movement.
-        Vector3 velocity = horizontalVelocity + Vector3.up * verticalSpeed;
-        controller.Move(velocity * deltaTime);
+        controller.Move(horizontalStep + Vector3.up * (verticalSpeed * deltaTime));
     }
 
     // --- Movement ---
