@@ -22,6 +22,14 @@ public class EarthSpikeData : SkillData
     [Tooltip("Where the first spike appears, in front of the cube's feet (world units).")]
     [Min(0f)] public float startOffset = 1f;
 
+    [Header("Lines")]
+    [Tooltip("How many lines. 1 = a single line. Use an odd number for a line that points at the target.")]
+    [Min(1)] public int lineCount = 1;
+    [Tooltip("Sideways distance between the starts of neighbouring lines. 0 = all start from the same point.")]
+    public float lateralSpacing = 0f;
+    [Tooltip("Degrees between neighbouring lines. 0 = parallel. Positive spreads out (fan), negative with spacing converges.")]
+    public float angleBetweenLines = 0f;
+
     [Header("Timing")]
     [Tooltip("Seconds between one spike starting and the next. 0 = all at once.")]
     [Min(0f)] public float staggerDelay = 0.1f;
@@ -94,10 +102,26 @@ public class EarthSpikeData : SkillData
         runner.Init(BuildLine(origin, direction), BuildStyle(origin), owner, targetMask);
     }
 
-    // The line pattern: one spike per segment, each starting a little after the one before.
+    // All lines, centred on the aim: line offsets are symmetric (3 lines = -1, 0, +1).
     List<SpikeSpec> BuildLine(Vector3 origin, Vector3 direction)
     {
-        var specs = new List<SpikeSpec>(segmentCount);
+        var specs = new List<SpikeSpec>(segmentCount * lineCount);
+        Vector3 right = Vector3.Cross(Vector3.up, direction);
+
+        for (int line = 0; line < lineCount; line++)
+        {
+            float k = line - (lineCount - 1) / 2f;
+            Vector3 lineOrigin = origin + right * (k * lateralSpacing);
+            Vector3 lineDirection = Quaternion.AngleAxis(k * angleBetweenLines, Vector3.up) * direction;
+            AddLine(specs, lineOrigin, lineDirection);
+        }
+
+        return specs;
+    }
+
+    // One line: one spike per segment, each starting a little after the one before.
+    void AddLine(List<SpikeSpec> specs, Vector3 origin, Vector3 direction)
+    {
         Quaternion rotation = Quaternion.LookRotation(direction);
 
         for (int i = 0; i < segmentCount; i++)
@@ -106,7 +130,7 @@ public class EarthSpikeData : SkillData
 
             GroundResult result = EarthSpikeRunner.FindGround(flatPos, groundMask, out Vector3 groundPoint);
 
-            // A block in the way means a wall: the line stops here.
+            // A block in the way means a wall: this line stops here.
             if (result == GroundResult.Blocked) break;
             // No ground under this spike (a pit): skip it, the line carries on past the gap.
             if (result == GroundResult.NoGround) continue;
@@ -119,8 +143,6 @@ public class EarthSpikeData : SkillData
                 startDelay = i * staggerDelay,
             });
         }
-
-        return specs;
     }
 
     // centre = the caster's position at impact; hits push away from it.
