@@ -13,13 +13,16 @@ public abstract class HumanoidPoseMotion : AttackMotion
         public float elbowBend;
         public float waistAngle;
         public float squatAngle;
+        public float waistTwist;   // around the spine; positive turns the torso toward the boss's right
 
-        public BodyPose(Vector3 armDirection, float elbowBend, float waistAngle, float squatAngle)
+        public BodyPose(Vector3 armDirection, float elbowBend, float waistAngle, float squatAngle,
+            float waistTwist = 0f)
         {
             this.armDirection = armDirection;
             this.elbowBend = elbowBend;
             this.waistAngle = waistAngle;
             this.squatAngle = squatAngle;
+            this.waistTwist = waistTwist;
         }
 
         public static BodyPose Lerp(BodyPose a, BodyPose b, float t)
@@ -28,8 +31,20 @@ public abstract class HumanoidPoseMotion : AttackMotion
                 Vector3.Slerp(a.armDirection.normalized, b.armDirection.normalized, t),
                 Mathf.Lerp(a.elbowBend, b.elbowBend, t),
                 Mathf.Lerp(a.waistAngle, b.waistAngle, t),
-                Mathf.Lerp(a.squatAngle, b.squatAngle, t));
+                Mathf.Lerp(a.squatAngle, b.squatAngle, t),
+                Mathf.Lerp(a.waistTwist, b.waistTwist, t));
         }
+    }
+
+    // Which body parts a pose is applied to. A part left out keeps the walk pose.
+    [System.Flags]
+    protected enum PoseParts
+    {
+        Waist = 1,
+        RightArm = 2,
+        LeftArm = 4,
+        Legs = 8,
+        All = Waist | RightArm | LeftArm | Legs
     }
 
     protected HumanoidRig Rig { get; private set; }
@@ -42,25 +57,33 @@ public abstract class HumanoidPoseMotion : AttackMotion
 
     // Blends from the walk pose (already applied this frame) to the given pose.
     // weight: 0 = walk pose, 1 = the given pose. kneeRatio: knee bend = squat angle x this.
-    protected void ApplyPose(BodyPose pose, float weight, float kneeRatio, bool drawArms)
+    protected void ApplyPose(BodyPose pose, float weight, float kneeRatio, bool drawArms,
+        PoseParts parts = PoseParts.All)
     {
         // The waist first: the arms are its children, so their directions are measured after it.
-        PoseWaist(pose.waistAngle, weight);
+        if ((parts & PoseParts.Waist) != 0) PoseWaist(pose.waistAngle, pose.waistTwist, weight);
 
-        PoseArm(Rig.ShoulderRight, Rig.ElbowRight, 1f, pose, weight, drawArms);
-        PoseArm(Rig.ShoulderLeft, Rig.ElbowLeft, -1f, pose, weight, drawArms);
+        if ((parts & PoseParts.RightArm) != 0)
+            PoseArm(Rig.ShoulderRight, Rig.ElbowRight, 1f, pose, weight, drawArms);
+        if ((parts & PoseParts.LeftArm) != 0)
+            PoseArm(Rig.ShoulderLeft, Rig.ElbowLeft, -1f, pose, weight, drawArms);
 
         // The squat lifts the soles, and HumanoidFootGrounding (runs later) lowers the body to match.
-        PoseLeg(Rig.HipRight, Rig.KneeRight, pose.squatAngle, kneeRatio, weight);
-        PoseLeg(Rig.HipLeft, Rig.KneeLeft, pose.squatAngle, kneeRatio, weight);
+        if ((parts & PoseParts.Legs) != 0)
+        {
+            PoseLeg(Rig.HipRight, Rig.KneeRight, pose.squatAngle, kneeRatio, weight);
+            PoseLeg(Rig.HipLeft, Rig.KneeLeft, pose.squatAngle, kneeRatio, weight);
+        }
     }
 
-    private void PoseWaist(float angle, float weight)
+    private void PoseWaist(float angle, float twist, float weight)
     {
         Transform waist = Rig.Waist.Pivot;
         if (waist == null) return;
 
-        Quaternion target = Quaternion.Euler(angle, 0f, 0f) * Rig.Waist.RestRotation;
+        // Twist around the spine first, then lean: the lean stays forward while the shoulders turn.
+        Quaternion target = Quaternion.Euler(angle, 0f, 0f) * Quaternion.Euler(0f, twist, 0f)
+            * Rig.Waist.RestRotation;
         waist.localRotation = Quaternion.Slerp(waist.localRotation, target, weight);
     }
 

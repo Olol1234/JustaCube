@@ -21,10 +21,14 @@ public struct HammerSpec
     public float knockbackStrength;
     public float knockbackStunTime;
     public GameObject prefab;      // empty = plain boxes
+    public Transform grip;         // set = the hammer follows it (its forward = the handle) and the arc fields are ignored
 }
 
 // Plays one hammer swing: the hammer fades in while it already swings, hurts while the head moves
 // through its active part, then rests and fades away. Spawned by HammerSlamData, destroys itself.
+// With a grip it is held by a body part instead: the arm's own motion is the swing. It runs in
+// LateUpdate after the pose scripts (foot grounding is 200), so it reads the finished pose.
+[DefaultExecutionOrder(300)]
 public class HammerRunner : MonoBehaviour
 {
     private class FadeTarget
@@ -53,6 +57,13 @@ public class HammerRunner : MonoBehaviour
     private bool cancelled;
     private float cancelledAt;
 
+    // Where the hammer is now. Fixed at the spec's pivot, or following the grip.
+    private Vector3 pivot;
+    private Quaternion gripRotation;
+    private Vector3 previousPivot;
+    private Quaternion previousRotation;
+    private bool attached;
+
     // Call right after creating the runner. `owner` = who cast it (never hurt), `targets` = layers
     // this swing can hurt.
     public void Init(HammerSpec hammerSpec, GameObject owner, LayerMask targets)
@@ -62,15 +73,22 @@ public class HammerRunner : MonoBehaviour
         source = owner;
         targetMask = targets;
 
-        transform.position = spec.pivot;
+        attached = spec.grip != null;
+        pivot = attached ? spec.grip.position : spec.pivot;
+        gripRotation = attached ? spec.grip.rotation : Quaternion.identity;
+        previousPivot = pivot;
+        previousRotation = gripRotation;
+
+        transform.position = pivot;
         visual = CreateVisual();
         block = new MaterialPropertyBlock();
         totalTime = spec.swingTime + spec.holdTime + spec.fadeOutTime;
         elapsed = 0f;
         initialized = true;
 
-        // Show the first frame right away, at the start angle and fully transparent.
-        PoseAt(0f);
+        // Show the first frame right away, fully transparent: at the start angle, or in the hand.
+        if (attached) visual.SetPositionAndRotation(pivot, gripRotation);
+        else PoseAt(0f);
         ApplyAlpha();
     }
 
@@ -82,15 +100,28 @@ public class HammerRunner : MonoBehaviour
         cancelledAt = elapsed;
     }
 
-    private void Update()
+    private void LateUpdate()
     {
         if (!initialized) return;
 
         float previous = elapsed;
         elapsed += Time.deltaTime;
 
+        if (attached)
+        {
+            // The hand is gone (the caster was destroyed): the hammer goes with it.
+            if (spec.grip == null)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            pivot = spec.grip.position;
+            gripRotation = spec.grip.rotation;
+        }
+
         if (cancelled)
         {
+            if (attached) visual.SetPositionAndRotation(pivot, gripRotation);
             ApplyAlpha();
             if (elapsed - cancelledAt >= CancelFadeTime) Destroy(gameObject);
             return;
@@ -99,8 +130,18 @@ public class HammerRunner : MonoBehaviour
         float before = SwingFraction(previous);
         float now = SwingFraction(elapsed);
 
-        SweepHits(before, now);
-        PoseAt(now);
+        if (attached)
+        {
+            SweepAttached(before, now);
+            visual.SetPositionAndRotation(pivot, gripRotation);
+            previousPivot = pivot;
+            previousRotation = gripRotation;
+        }
+        else
+        {
+            SweepHits(before, now);
+            PoseAt(now);
+        }
         ApplyAlpha();
 
         if (elapsed >= totalTime) Destroy(gameObject);
@@ -152,11 +193,36 @@ public class HammerRunner : MonoBehaviour
             HitAt(Mathf.Lerp(angleFrom, angleTo, i / (float)steps));
     }
 
+    // Held by a grip: tests the head along the path it took since last frame (position and turn),
+    // in steps smaller than the head, so a fast arm cannot skip a target.
+    private void SweepAttached(float before, float now)
+    {
+        if (before >= 1f) return;
+        if (now <= spec.activeFrom) return;
+
+        Vector3 from = previousPivot + previousRotation * Vector3.forward * spec.reach;
+        Vector3 to = pivot + gripRotation * Vector3.forward * spec.reach;
+
+        float smallest = Mathf.Min(spec.headSize.x, Mathf.Min(spec.headSize.y, spec.headSize.z));
+        float step = Mathf.Max(0.1f, smallest * 0.5f);
+        int steps = Mathf.Clamp(Mathf.CeilToInt(Vector3.Distance(from, to) / step), 1, 30);
+
+        for (int i = 0; i <= steps; i++)
+        {
+            float t = i / (float)steps;
+            HitBox(Vector3.Lerp(from, to, t), Quaternion.Slerp(previousRotation, gripRotation, t));
+        }
+    }
+
     private void HitAt(float angle)
     {
         GetPose(angle, out Vector3 handle, out Quaternion rotation);
-        Vector3 center = spec.pivot + handle * spec.reach;
+        HitBox(spec.pivot + handle * spec.reach, rotation);
+    }
 
+    // One overlap test of the head box at a centre and rotation.
+    private void HitBox(Vector3 center, Quaternion rotation)
+    {
         int count = Physics.OverlapBoxNonAlloc(
             center,
             spec.headSize * 0.5f,
@@ -182,7 +248,7 @@ public class HammerRunner : MonoBehaviour
     {
         if (spec.knockbackStrength <= 0f) return KnockbackInfo.None;
 
-        Vector3 away = targetPos - spec.pivot;
+        Vector3 away = targetPos - pivot;
         away.y = 0f;
 
         // Target exactly under the pivot: push along the swing instead.

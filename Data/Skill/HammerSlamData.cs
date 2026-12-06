@@ -4,6 +4,8 @@ using UnityEngine;
 // an arc along the aimed direction. Anything the head touches while it swings is hurt.
 // Data only: never write to it at runtime. The caster never moves: a motion can add that later.
 // Prefab: pivot at the grip, +Z along the handle toward the head, no collider needed.
+// A caster with a HammerGrip (the boss) holds the hammer in its hand: the arm's motion is the
+// swing, so the Arc fields and pivotHeight are ignored, and swingTime is how long the head hurts.
 [CreateAssetMenu(menuName = "TheOneCube/Hammer Slam Data", fileName = "HammerSlamData")]
 public class HammerSlamData : SkillData
 {
@@ -84,9 +86,13 @@ public class HammerSlamData : SkillData
         // The pivot hangs above the caster's feet, wherever they are (on the ground or mid-jump).
         Vector3 feet = ownerPos - Vector3.up * casterFootOffset;
 
+        // A grip on the caster means the hammer is held and follows it.
+        HammerGrip grip = ctx.owner.GetComponentInChildren<HammerGrip>();
+
         var spec = new HammerSpec
         {
-            pivot = feet + Vector3.up * pivotHeight,
+            grip = grip != null ? grip.transform : null,
+            pivot = grip != null ? grip.transform.position : feet + Vector3.up * pivotHeight,
             forward = forward,
             swingUp = Quaternion.AngleAxis(arcTilt, forward) * Vector3.up,
             reach = reach,
