@@ -26,13 +26,21 @@ public class CubeCast : MonoBehaviour, ICancellable
 
     // Starts the hold. `activeTime` = how long the skill's own action lasts (a swing). Returns false
     // if it can't start (already playing, stunned, controlled by something else): no cooldown then.
-    public bool Play(CastCommit commit, float activeTime)
+    // `direction` = the aim, for the spin (flattened here, zero falls back to the cube's forward).
+    public bool Play(CastCommit commit, float activeTime, Vector3 direction = default)
     {
         if (commit == null || IsPlaying) return false;
         if (!roller.BeginControl(commit.controlMode)) return false;
 
+        Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+        if (flat.sqrMagnitude < 0.0001f) flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+        if (flat.sqrMagnitude < 0.0001f) flat = Vector3.forward;
+
+        // Rotating around this axis tips the front of the cube down: a forward tumble.
+        Vector3 spinAxis = Vector3.Cross(Vector3.up, flat.normalized);
+
         IsPlaying = true;
-        routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime)));
+        routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime), spinAxis));
         return true;
     }
 
@@ -48,9 +56,10 @@ public class CubeCast : MonoBehaviour, ICancellable
         if (roller != null) roller.EndControl();
     }
 
-    private IEnumerator Run(CastCommit commit, float activeTime)
+    private IEnumerator Run(CastCommit commit, float activeTime, Vector3 spinAxis)
     {
         Vector3 start = transform.position;
+        Quaternion startRotation = transform.rotation;
         float total = activeTime + commit.recoveryTime;
         float elapsed = 0f;
 
@@ -59,13 +68,32 @@ public class CubeCast : MonoBehaviour, ICancellable
             elapsed += Time.deltaTime;
             float lift = commit.floatHeight * FloatAmount(commit, activeTime, elapsed);
             transform.position = start + Vector3.up * lift;
+
+            float spin = SpinAngle(commit, activeTime, elapsed);
+            transform.rotation = Quaternion.AngleAxis(spin, spinAxis) * startRotation;
             yield return null;
         }
 
-        transform.position = start;
+        transform.SetPositionAndRotation(start, startRotation);
         routine = null;
         IsPlaying = false;
         roller.EndControl();
+    }
+
+    // Degrees turned so far. Follows the curve during the active part, then eases to the nearest
+    // full turn (a 360 spin is already there, a partial lean eases back to upright).
+    private static float SpinAngle(CastCommit commit, float activeTime, float elapsed)
+    {
+        if (commit.spinDegrees == 0f) return 0f;
+
+        float progress = activeTime > 0f ? Mathf.Clamp01(elapsed / activeTime) : 1f;
+        float angle = commit.spinDegrees * commit.spinCurve.Evaluate(progress);
+        if (elapsed <= activeTime) return angle;
+
+        float target = Mathf.Round(commit.spinDegrees / 360f) * 360f;
+        float easeLength = Mathf.Min(commit.lowerTime, commit.recoveryTime);
+        float ease = easeLength > 0f ? Mathf.Clamp01((elapsed - activeTime) / easeLength) : 1f;
+        return Mathf.Lerp(commit.spinDegrees, target, Mathf.SmoothStep(0f, 1f, ease));
     }
 
     // 0 to 1: rises at the start, stays up through the active part, sinks at the start of the recovery.

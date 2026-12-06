@@ -67,7 +67,7 @@ public class HammerSlamData : SkillData
         // The player cube is held for the swing and a recovery. A caster without CubeCast (the boss)
         // has its own motion. A refused hold means a refused cast: no hammer, no cooldown.
         CubeCast cast = ctx.owner.GetComponent<CubeCast>();
-        if (cast != null && !cast.Play(commit, swingTime)) return false;
+        if (cast != null && !cast.Play(commit, swingTime, ctx.direction)) return false;
 
         // The swing ignores pitch: flatten the aim onto the ground plane.
         Vector3 flat = Vector3.ProjectOnPlane(ctx.direction, Vector3.up);
