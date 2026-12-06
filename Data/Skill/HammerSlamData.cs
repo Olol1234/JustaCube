@@ -48,6 +48,10 @@ public class HammerSlamData : SkillData
     [Tooltip("Extra seconds the target stays stunned after landing.")]
     [Min(0f)] public float knockbackStunTime = 0f;
 
+    [Header("Player commitment")]
+    [Tooltip("How the player cube is held during the swing and after it. Ignored by a caster with no CubeCast.")]
+    public CastCommit commit = new CastCommit();
+
     [Header("Visual")]
     [Tooltip("The hammer. Its material should be transparent to fade. Empty = plain boxes.")]
     public GameObject hammerPrefab;
@@ -59,6 +63,11 @@ public class HammerSlamData : SkillData
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;
+
+        // The player cube is held for the swing and a recovery. A caster without CubeCast (the boss)
+        // has its own motion. A refused hold means a refused cast: no hammer, no cooldown.
+        CubeCast cast = ctx.owner.GetComponent<CubeCast>();
+        if (cast != null && !cast.Play(commit, swingTime)) return false;
 
         // The swing ignores pitch: flatten the aim onto the ground plane.
         Vector3 flat = Vector3.ProjectOnPlane(ctx.direction, Vector3.up);
