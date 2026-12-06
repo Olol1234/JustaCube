@@ -12,8 +12,10 @@ public class HammerSlamData : SkillData
     [Min(0.1f)] public float reach = 3f;
     [Tooltip("Size of the head's hit box (width, height, length along the handle).")]
     public Vector3 headSize = new Vector3(1f, 1f, 1.5f);
-    [Tooltip("How high the pivot is above the ground under the caster.")]
+    [Tooltip("How high the pivot is above the caster's feet. The swing follows the caster, so a jump carries it up.")]
     [Min(0f)] public float pivotHeight = 2.5f;
+    [Tooltip("How far the caster's origin is above its feet: the cube = half its size (0.5), the boss = 0.")]
+    [Min(0f)] public float casterFootOffset = 0f;
 
     [Header("Arc")]
     [Tooltip("Where the swing starts. 0 = handle flat forward, 90 = straight up, over 90 = tipped back.")]
@@ -56,13 +58,12 @@ public class HammerSlamData : SkillData
     [Tooltip("The hammer. Its material should be transparent to fade. Empty = plain boxes.")]
     public GameObject hammerPrefab;
 
-    [Header("Surface")]
-    [Tooltip("Layers that count as ground, to find the height under the caster.")]
-    public LayerMask groundMask;
-
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;
+
+        // The caster's position right now, read before the hold starts moving the cube.
+        Vector3 ownerPos = ctx.owner.transform.position;
 
         // The player cube is held for the swing and a recovery. A caster without CubeCast (the boss)
         // has its own motion. A refused hold means a refused cast: no hammer, no cooldown.
@@ -80,14 +81,12 @@ public class HammerSlamData : SkillData
             flat = Vector3.ProjectOnPlane(ctx.owner.transform.forward, Vector3.up);
         Vector3 forward = flat.normalized;
 
-        // The pivot hangs above the ground under the caster (a caster over a pit uses its own height).
-        Vector3 ownerPos = ctx.owner.transform.position;
-        if (EarthSpikeRunner.FindGround(ownerPos, groundMask, out Vector3 ground) != GroundResult.Found)
-            ground = ownerPos;
+        // The pivot hangs above the caster's feet, wherever they are (on the ground or mid-jump).
+        Vector3 feet = ownerPos - Vector3.up * casterFootOffset;
 
         var spec = new HammerSpec
         {
-            pivot = ground + Vector3.up * pivotHeight,
+            pivot = feet + Vector3.up * pivotHeight,
             forward = forward,
             swingUp = Quaternion.AngleAxis(arcTilt, forward) * Vector3.up,
             reach = reach,
