@@ -1,6 +1,13 @@
 using System;
 using UnityEngine;
 
+// Which way the spin turns the cube: a forward tumble, or a turn around its vertical axis.
+public enum SpinAxis
+{
+    Flip,
+    Yaw
+}
+
 // How the player cube is held while a skill plays: frozen, with a small float, then a recovery
 // where it is still stuck. Data only: skill assets embed one as a foldout, like SlamMotion.
 // The skill passes the active time (the swing) itself, so only the extra numbers live here.
@@ -18,7 +25,9 @@ public class CastCommit
     [Min(0f)] public float lowerTime = 0.2f;
 
     [Header("Spin")]
-    [Tooltip("Forward tumble in the aim direction, finished by the end of the active part. 0 = off, 360 = a full flip. Needs a float of 0.2+ so the corners clear the floor.")]
+    [Tooltip("Flip = a forward tumble in the aim direction (needs a float of 0.2+ so the corners clear the floor). Yaw = a turn around the vertical axis, like a top.")]
+    public SpinAxis spinAxis = SpinAxis.Flip;
+    [Tooltip("Degrees turned by the end of the active part. 0 = off, 360 = a full turn. For Yaw, positive turns clockwise seen from above (left to right), negative the other way.")]
     public float spinDegrees = 0f;
     [Tooltip("Shape of the spin over the active part (0 = start, 1 = done). Steep at the end = a hard finish.")]
     public AnimationCurve spinCurve = new AnimationCurve(

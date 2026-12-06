@@ -42,8 +42,11 @@ public class CubeCast : MonoBehaviour, ICancellable
         if (flat.sqrMagnitude < 0.0001f) flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
         if (flat.sqrMagnitude < 0.0001f) flat = Vector3.forward;
 
-        // Rotating around this axis tips the front of the cube down: a forward tumble.
-        Vector3 spinAxis = Vector3.Cross(Vector3.up, flat.normalized);
+        // Flip: rotating around the sideways axis tips the front of the cube down (a forward tumble).
+        // Yaw: around the vertical axis.
+        Vector3 spinAxis = commit.spinAxis == SpinAxis.Yaw
+            ? Vector3.up
+            : Vector3.Cross(Vector3.up, flat.normalized);
 
         IsPlaying = true;
         routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime), spinAxis));
