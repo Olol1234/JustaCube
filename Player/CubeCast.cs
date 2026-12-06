@@ -12,6 +12,7 @@ public class CubeCast : MonoBehaviour, ICancellable
 
     private CubeRoller roller;
     private Coroutine routine;
+    private System.Action cancelCallback;
 
     private void Awake()
     {
@@ -27,10 +28,15 @@ public class CubeCast : MonoBehaviour, ICancellable
     // Starts the hold. `activeTime` = how long the skill's own action lasts (a swing). Returns false
     // if it can't start (already playing, stunned, controlled by something else): no cooldown then.
     // `direction` = the aim, for the spin (flattened here, zero falls back to the cube's forward).
-    public bool Play(CastCommit commit, float activeTime, Vector3 direction = default)
+    // `onCancelled` is called only if the hold is interrupted, never when it finishes by itself, so
+    // a skill can cancel its own effect (a hammer already in the world).
+    public bool Play(CastCommit commit, float activeTime, Vector3 direction = default,
+        System.Action onCancelled = null)
     {
         if (commit == null || IsPlaying) return false;
         if (!roller.BeginControl(commit.controlMode)) return false;
+
+        cancelCallback = onCancelled;
 
         Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
         if (flat.sqrMagnitude < 0.0001f) flat = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
@@ -53,7 +59,12 @@ public class CubeCast : MonoBehaviour, ICancellable
         routine = null;
         IsPlaying = false;
 
+        // Take the callback out first, so it can never run twice.
+        System.Action callback = cancelCallback;
+        cancelCallback = null;
+
         if (roller != null) roller.EndControl();
+        callback?.Invoke();
     }
 
     private IEnumerator Run(CastCommit commit, float activeTime, Vector3 spinAxis)
@@ -76,6 +87,7 @@ public class CubeCast : MonoBehaviour, ICancellable
 
         transform.SetPositionAndRotation(start, startRotation);
         routine = null;
+        cancelCallback = null;   // finished by itself: nothing to cancel
         IsPlaying = false;
         roller.EndControl();
     }

@@ -66,8 +66,13 @@ public class HammerSlamData : SkillData
 
         // The player cube is held for the swing and a recovery. A caster without CubeCast (the boss)
         // has its own motion. A refused hold means a refused cast: no hammer, no cooldown.
+        // If the hold is interrupted (a push, death), the hammer is cancelled with it.
+        HammerRunner runner = null;
         CubeCast cast = ctx.owner.GetComponent<CubeCast>();
-        if (cast != null && !cast.Play(commit, swingTime, ctx.direction)) return false;
+        if (cast != null && !cast.Play(commit, swingTime, ctx.direction, () =>
+            {
+                if (runner != null) runner.Cancel();
+            })) return false;
 
         // The swing ignores pitch: flatten the aim onto the ground plane.
         Vector3 flat = Vector3.ProjectOnPlane(ctx.direction, Vector3.up);
@@ -101,7 +106,7 @@ public class HammerSlamData : SkillData
             prefab = hammerPrefab,
         };
 
-        var runner = new GameObject("HammerRunner").AddComponent<HammerRunner>();
+        runner = new GameObject("HammerRunner").AddComponent<HammerRunner>();
         runner.Init(spec, ctx.owner, ctx.targetMask);
         return true;
     }

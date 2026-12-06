@@ -44,9 +44,14 @@ public class HammerRunner : MonoBehaviour
     private MaterialPropertyBlock block;
     private readonly List<FadeTarget> fadeTargets = new List<FadeTarget>();
     private readonly HashSet<Health> alreadyHit = new HashSet<Health>();
+    // How fast a cancelled hammer fades away (seconds).
+    private const float CancelFadeTime = 0.1f;
+
     private float elapsed;
     private float totalTime;
     private bool initialized;
+    private bool cancelled;
+    private float cancelledAt;
 
     // Call right after creating the runner. `owner` = who cast it (never hurt), `targets` = layers
     // this swing can hurt.
@@ -69,12 +74,27 @@ public class HammerRunner : MonoBehaviour
         ApplyAlpha();
     }
 
+    // Stops the swing where it is: no more hits, the hammer fades away fast. Safe to call twice.
+    public void Cancel()
+    {
+        if (!initialized || cancelled) return;
+        cancelled = true;
+        cancelledAt = elapsed;
+    }
+
     private void Update()
     {
         if (!initialized) return;
 
         float previous = elapsed;
         elapsed += Time.deltaTime;
+
+        if (cancelled)
+        {
+            ApplyAlpha();
+            if (elapsed - cancelledAt >= CancelFadeTime) Destroy(gameObject);
+            return;
+        }
 
         float before = SwingFraction(previous);
         float now = SwingFraction(elapsed);
@@ -215,6 +235,10 @@ public class HammerRunner : MonoBehaviour
         float fadeOutStart = spec.swingTime + spec.holdTime;
         if (spec.fadeOutTime > 0f && elapsed > fadeOutStart)
             alpha = Mathf.Min(alpha, 1f - Mathf.Clamp01((elapsed - fadeOutStart) / spec.fadeOutTime));
+
+        // A cancelled hammer fades from wherever it was, whichever fade it was in.
+        if (cancelled)
+            alpha = Mathf.Min(alpha, 1f - Mathf.Clamp01((elapsed - cancelledAt) / CancelFadeTime));
 
         for (int i = 0; i < fadeTargets.Count; i++)
         {
