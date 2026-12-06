@@ -43,6 +43,10 @@ public class RingWaveData : SkillData
     public float tiltStep = 0f;
     [Tooltip("Added to the roll for each following ring.")]
     public float rollStep = 0f;
+    [Tooltip("Each ring's tilt gets a random amount between minus and plus this (0 = off). 90 = any plane around the sideways axis.")]
+    [Min(0f)] public float randomTilt = 0f;
+    [Tooltip("Each ring's roll gets a random amount between minus and plus this (0 = off). 180 = any direction around the aim.")]
+    [Min(0f)] public float randomRoll = 0f;
 
     [Header("Timing")]
     [Tooltip("Seconds from the cast to the first ring. The player's spin runs in this time. A boss motion releases at the right moment, so use 0 there.")]
@@ -87,6 +91,15 @@ public class RingWaveData : SkillData
         int count = Mathf.Max(1, ringCount);
         float activeTime = releaseDelay + (count - 1) * ringInterval;
 
+        // Each ring's plane, with its step and its random part.
+        var normals = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            float tiltAngle = tilt + i * tiltStep + Random.Range(-randomTilt, randomTilt);
+            float rollAngle = roll + i * rollStep + Random.Range(-randomRoll, randomRoll);
+            normals[i] = NormalFor(tiltAngle, rollAngle, forward, right);
+        }
+
         // The player cube spins inside the first ring's plane. A refused hold = a refused cast: no
         // rings, no cooldown. If the hold is interrupted, rings that have not appeared yet are
         // cancelled (rings already out keep going).
@@ -96,14 +109,14 @@ public class RingWaveData : SkillData
             {
                 for (int i = 0; i < runners.Count; i++)
                     if (runners[i] != null) runners[i].Cancel();
-            }, NormalFor(0, forward, right))) return false;
+            }, normals[0])) return false;
 
         Vector3 centerOffset = Vector3.up * (heightOffset - casterFootOffset);
         Vector3 ownerPos = owner.transform.position;
 
         for (int i = 0; i < count; i++)
         {
-            Vector3 normal = NormalFor(i, forward, right);
+            Vector3 normal = normals[i];
             Vector3 axisA = Vector3.ProjectOnPlane(forward, normal);
             if (axisA.sqrMagnitude < 0.0001f) axisA = right;
 
@@ -134,12 +147,10 @@ public class RingWaveData : SkillData
         return true;
     }
 
-    // The plane's normal for ring `index`: up, tipped around the sideways axis, then rolled around
-    // the aim. Tilt 90 points it along the aim (a vertical hoop facing the target).
-    private Vector3 NormalFor(int index, Vector3 forward, Vector3 right)
+    // A plane's normal: up, tipped around the sideways axis, then rolled around the aim.
+    // Tilt 90 points it along the aim (a vertical hoop facing the target).
+    private static Vector3 NormalFor(float tiltAngle, float rollAngle, Vector3 forward, Vector3 right)
     {
-        float tiltAngle = tilt + index * tiltStep;
-        float rollAngle = roll + index * rollStep;
         Vector3 normal = Quaternion.AngleAxis(tiltAngle, right) * Vector3.up;
         return (Quaternion.AngleAxis(rollAngle, forward) * normal).normalized;
     }
