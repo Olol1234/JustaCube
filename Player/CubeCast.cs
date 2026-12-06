@@ -30,8 +30,9 @@ public class CubeCast : MonoBehaviour, ICancellable
     // `direction` = the aim, for the spin (flattened here, zero falls back to the cube's forward).
     // `onCancelled` is called only if the hold is interrupted, never when it finishes by itself, so
     // a skill can cancel its own effect (a hammer already in the world).
+    // `customAxis` = the spin axis when the commit says Custom (ignored otherwise; zero = vertical).
     public bool Play(CastCommit commit, float activeTime, Vector3 direction = default,
-        System.Action onCancelled = null)
+        System.Action onCancelled = null, Vector3 customAxis = default)
     {
         if (commit == null || IsPlaying) return false;
         if (!roller.BeginControl(commit.controlMode)) return false;
@@ -43,10 +44,20 @@ public class CubeCast : MonoBehaviour, ICancellable
         if (flat.sqrMagnitude < 0.0001f) flat = Vector3.forward;
 
         // Flip: rotating around the sideways axis tips the front of the cube down (a forward tumble).
-        // Yaw: around the vertical axis.
-        Vector3 spinAxis = commit.spinAxis == SpinAxis.Yaw
-            ? Vector3.up
-            : Vector3.Cross(Vector3.up, flat.normalized);
+        // Yaw: around the vertical axis. Custom: the axis the skill passed in.
+        Vector3 spinAxis;
+        switch (commit.spinAxis)
+        {
+            case SpinAxis.Yaw:
+                spinAxis = Vector3.up;
+                break;
+            case SpinAxis.Custom:
+                spinAxis = customAxis.sqrMagnitude > 0.0001f ? customAxis.normalized : Vector3.up;
+                break;
+            default:
+                spinAxis = Vector3.Cross(Vector3.up, flat.normalized);
+                break;
+        }
 
         IsPlaying = true;
         routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime), spinAxis));

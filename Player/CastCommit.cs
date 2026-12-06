@@ -1,11 +1,13 @@
 using System;
 using UnityEngine;
 
-// Which way the spin turns the cube: a forward tumble, or a turn around its vertical axis.
+// Which way the spin turns the cube: a forward tumble, a turn around its vertical axis, or around
+// an axis the skill passes in (a ring skill spins the cube inside the ring's own plane).
 public enum SpinAxis
 {
     Flip,
-    Yaw
+    Yaw,
+    Custom
 }
 
 // How the player cube is held while a skill plays: frozen, with a small float, then a recovery
@@ -25,7 +27,7 @@ public class CastCommit
     [Min(0f)] public float lowerTime = 0.2f;
 
     [Header("Spin")]
-    [Tooltip("Flip = a forward tumble in the aim direction (needs a float of 0.2+ so the corners clear the floor). Yaw = a turn around the vertical axis, like a top.")]
+    [Tooltip("Flip = a forward tumble in the aim direction (needs a float of 0.2+ so the corners clear the floor). Yaw = a turn around the vertical axis, like a top. Custom = around the axis the skill gives (needs a float of 0.3+ unless it is vertical).")]
     public SpinAxis spinAxis = SpinAxis.Flip;
     [Tooltip("Degrees turned by the end of the active part. 0 = off, 360 = a full turn. For Yaw, positive turns clockwise seen from above (left to right), negative the other way.")]
     public float spinDegrees = 0f;
