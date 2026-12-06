@@ -6,10 +6,16 @@ public enum SpikeTiming { All, Ripple, Random }
 
 // The spike burst skill: spikes erupt at random spots in a ring around the owner.
 // Data only: never write to it at runtime, one asset is shared by every use.
-// Needs no CubeSlam. The owner's pivot should sit on the ground, like the line skill.
+// With a CubeSlam on the owner (the player), Use() plays the slam (or the air dive) and the burst
+// starts at the impact. Without one (the boss) it starts right away. Like the line skill, the
+// owner's pivot should sit on the ground.
 [CreateAssetMenu(menuName = "TheOneCube/Spike Burst Data", fileName = "SpikeBurstData")]
 public class SpikeBurstData : SkillData
 {
+    [Header("Cast")]
+    [Tooltip("The cube's own motion while casting (rise, hang, slam, recovery). Only used by an owner with a CubeSlam.")]
+    public SlamMotion motion = new SlamMotion();
+
     [Header("Area")]
     [Tooltip("Closest a spike can appear to the owner (world units).")]
     [Min(0f)] public float innerRadius = 0.5f;
@@ -60,7 +66,30 @@ public class SpikeBurstData : SkillData
     {
         if (ctx.owner == null) return false;
 
-        Vector3 origin = ctx.owner.transform.position;
+        GameObject owner = ctx.owner;
+        LayerMask targetMask = ctx.targetMask;
+
+        // The cast motion is optional. An owner without a CubeSlam (the boss) has its own motion,
+        // so the burst starts right away from its position.
+        CubeSlam slam = owner.GetComponent<CubeSlam>();
+        if (slam == null)
+        {
+            SpawnBurst(owner.transform.position, owner, targetMask);
+            return true;
+        }
+
+        // Play returns false when the slam refuses: passing that on starts no cooldown. The centre is
+        // read at the impact, because a cast in the air dives first and the cube ends up elsewhere.
+        return slam.Play(motion, () =>
+        {
+            if (owner == null) return;   // destroyed before the impact (a destroyed object is a fake null)
+            SpawnBurst(owner.transform.position, owner, targetMask);
+        });
+    }
+
+    // Picks the spots and hands them to a runner. Called at the impact (player) or at once (boss).
+    void SpawnBurst(Vector3 origin, GameObject owner, LayerMask targetMask)
+    {
         int count = Random.Range(minCount, Mathf.Max(minCount, maxCount) + 1);
 
         var specs = new List<SpikeSpec>(count);
@@ -70,8 +99,7 @@ public class SpikeBurstData : SkillData
             TryPlaceSpike(origin, placed, specs);
 
         var runner = new GameObject("EarthSpikeRunner").AddComponent<EarthSpikeRunner>();
-        runner.Init(specs, BuildStyle(origin), ctx.owner, ctx.targetMask);
-        return true;
+        runner.Init(specs, BuildStyle(origin), owner, targetMask);
     }
 
     // Tries a few random spots. The first free one becomes a spike, otherwise nothing is added.
