@@ -21,6 +21,17 @@ public class PlayerAttacker : MonoBehaviour
     private ICancellable[] casts;     // the player's interruptible casts (slam, aim...): none may run when a skill starts
     private CubeAim aim;              // optional: tells which frame an aim ended on
 
+    // Read-only view of the slots, for the HUD.
+    public SkillData GetSkill(int slot) => slot >= 0 && slot < slots.Length ? slots[slot] : null;
+
+    // How much of the slot's cooldown is left: 1 = just used, 0 = ready.
+    public float CooldownFraction(int slot)
+    {
+        SkillData skill = GetSkill(slot);
+        if (skill == null || readyAt == null || skill.cooldown <= 0f) return 0f;
+        return Mathf.Clamp01((readyAt[slot] - Time.time) / skill.cooldown);
+    }
+
     private void Awake()
     {
         casts = GetComponents<ICancellable>();

@@ -7,6 +7,13 @@ using UnityEngine;
 // Data only: never write to it at runtime, one asset is shared by every use.
 public abstract class SkillData : ScriptableObject
 {
+    [Header("Display")]
+    [Tooltip("Shown on the HUD. Empty = the asset's file name.")]
+    public string displayName;
+
+    [Tooltip("Optional: shown instead of the name.")]
+    public Sprite icon;
+
     [Header("Use")]
     [Tooltip("Seconds before the same skill can be used again. Read by whatever fires the skill (the timer lives there, not here).")]
     [Min(0f)] public float cooldown = 0.5f;

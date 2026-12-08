@@ -140,7 +140,17 @@ public class InputReader : ScriptableObject
         skillHandlers = null;
     }
 
-    private void OnMove(InputAction.CallbackContext ctx) => MoveChanged?.Invoke(ctx.ReadValue<Vector2>());
+    // The key a skill slot is bound to, for on-screen labels. Only the first binding.
+    public string GetSkillKeyName(int slot)
+    {
+        if (slot < 0 || slot >= skillActionPaths.Length) return "";
+
+        InputAction action = actions.FindAction(skillActionPaths[slot]);
+        if (action == null || action.bindings.Count == 0) return "";
+        return action.GetBindingDisplayString(0);
+    }
+
+    private void OnMove(InputAction.CallbackContext ctx) =>MoveChanged?.Invoke(ctx.ReadValue<Vector2>());
     private void OnJump(InputAction.CallbackContext ctx) => JumpPerformed?.Invoke();
     private void OnLockOn(InputAction.CallbackContext ctx) => LockOnPerformed?.Invoke();
     private void OnDash(InputAction.CallbackContext ctx) => DashPerformed?.Invoke();
