@@ -41,6 +41,13 @@ public class AttackEntry
     [Tooltip("Keeps approaching even if another attack could start on the way. For rushes.")]
     public bool commitToApproach = false;
 
+    [Header("Combo")]
+    [Tooltip("Name of the attack to go straight into after this one. Empty = none.")]
+    public string followUp;
+
+    [Tooltip("Chance of going into the follow-up. 0 = never.")]
+    [Range(0f, 1f)] public float followUpChance = 0f;
+
     // Changes during play, so it is not saved or shown. 0 = ready from the start.
     private float readyTime;
 
@@ -83,6 +90,9 @@ public class EnemyCombatBrain : MonoBehaviour
 
     [Header("Attacks")]
     [SerializeField] private List<AttackEntry> attacks = new List<AttackEntry>();
+
+    [Tooltip("Most follow-ups in a row before it has to pause. 0 = no combos.")]
+    [SerializeField, Min(0)] private int maxChain = 1;
 
     [Header("Noticing")]
     [Tooltip("Starts the fight when the player is this close. 0 = never by distance.")]
@@ -139,6 +149,7 @@ public class EnemyCombatBrain : MonoBehaviour
     private Health targetHealth;
     private AttackEntry currentAttack;
     private float stateTimer;
+    private int chainCount; // follow-ups done in the current combo
 
     // The reposition plan: decided once, then followed, so it doesn't jitter between sides.
     private float strafeSide = 1f; // +1 or -1, multiplies the walking angle
