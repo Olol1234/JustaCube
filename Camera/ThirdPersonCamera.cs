@@ -140,8 +140,9 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         if (target == null || settings == null) return;
 
-        // The target was destroyed while locked.
-        if (state == CameraState.Locked && lockedTarget == null) Unlock();
+        // The target was destroyed or turned off (a dead enemy) while locked.
+        if (state == CameraState.Locked && (lockedTarget == null || !lockedTarget.isActiveAndEnabled))
+            Unlock();
 
         // Slow-mo must not make the camera lag behind the cube, so aiming follows on unscaled time.
         float followDelta = state == CameraState.Aiming ? Time.unscaledDeltaTime : Time.deltaTime;
