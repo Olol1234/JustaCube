@@ -271,6 +271,7 @@ public class EnemyCombatBrain : MonoBehaviour
 
             case State.Choose:
                 currentAttack = null;
+                chainCount = 0; // every broken or finished combo ends up here
                 break;
 
             case State.Approach:
@@ -511,7 +512,7 @@ public class EnemyCombatBrain : MonoBehaviour
         }
     }
 
-    // After the follow-through. Chaining into another attack would be decided here later.
+    // After the follow-through. Not used yet: combos are decided in OnFinished, after the return.
     private void OnDecisionPoint()
     {
     }
@@ -520,7 +521,30 @@ public class EnemyCombatBrain : MonoBehaviour
     private void OnFinished()
     {
         currentAttack.StartCooldown();
-        ChangeState(State.Pause);
+
+        AttackEntry next = PickFollowUp();
+        if (next == null)
+        {
+            ChangeState(State.Pause);
+            return;
+        }
+
+        // Skips Pause. Approach still checks range and facing for the follow-up.
+        chainCount++;
+        currentAttack = next;
+        ChangeState(State.Approach);
+    }
+
+    // The attack to chain into, or null. A follow-up ignores its own cooldown and weight.
+    private AttackEntry PickFollowUp()
+    {
+        if (chainCount >= maxChain) return null;
+        if (UnityEngine.Random.value >= currentAttack.followUpChance) return null;
+
+        AttackEntry next = FindAttack(currentAttack.followUp);
+        if (next == null || next.skill == null || next.motion == null) return null;
+
+        return next;
     }
 
     private void UpdatePause()
@@ -558,6 +582,20 @@ public class EnemyCombatBrain : MonoBehaviour
         }
 
         return false;
+    }
+
+    // An empty name means "none". A name that matches nothing is most likely a typo.
+    private AttackEntry FindAttack(string attackName)
+    {
+        if (string.IsNullOrEmpty(attackName)) return null;
+
+        foreach (AttackEntry attack in attacks)
+        {
+            if (attack.name == attackName) return attack;
+        }
+
+        Debug.LogWarning($"{name}: no attack named '{attackName}'.", this);
+        return null;
     }
 
     private bool TargetAlive()
