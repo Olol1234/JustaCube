@@ -51,7 +51,10 @@ public class HitFlash : MonoBehaviour
         Show(normalLooks);
     }
 
-    private void OnDamaged(DamageInfo info)
+    private void OnDamaged(DamageInfo info) => Flash();
+
+    // Public so other effects can blink it too (e.g. during a death).
+    public void Flash()
     {
         if (flashMaterial == null) return;
 
