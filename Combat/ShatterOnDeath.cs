@@ -45,6 +45,9 @@ public class ShatterOnDeath : MonoBehaviour
     [Tooltip("Seconds they take to shrink to nothing.")]
     [SerializeField, Min(0.05f)] private float shrinkTime = 0.8f;
 
+    [Tooltip("Remove this whole object afterwards. For mobs, never for the player.")]
+    [SerializeField] private bool destroyAfter;
+
     private Health health;
     private bool pending;
 
@@ -91,9 +94,13 @@ public class ShatterOnDeath : MonoBehaviour
             yield return null;
         }
 
-        List<Rigidbody> pieces = splitCube != null ? Split() : Burst();
+        // After a split, whatever else is still visible (e.g. eyes) bursts too.
+        List<Rigidbody> pieces = splitCube != null ? Split() : new List<Rigidbody>();
+        pieces.AddRange(Burst());
+
         yield return new WaitForSeconds(lieTime);
         yield return Shrink(pieces);
+        if (destroyAfter) Destroy(gameObject);
     }
 
     private List<Rigidbody> Burst()
