@@ -21,6 +21,13 @@ public class ShatterOnDeath : MonoBehaviour
     [Tooltip("Seconds between blinks.")]
     [SerializeField, Min(0.05f)] private float blinkInterval = 0.18f;
 
+    [Header("Split a single cube")]
+    [Tooltip("A one-cube body to break into small cubes. Empty = use the child meshes.")]
+    [SerializeField] private MeshRenderer splitCube;
+
+    [Tooltip("2 = 8 pieces, 3 = 27.")]
+    [SerializeField, Range(2, 4)] private int piecesPerSide = 2;
+
     [Header("Burst")]
     [Tooltip("Speed pushed away from the middle of the body.")]
     [SerializeField, Min(0f)] private float outwardSpeed = 4f;
@@ -84,7 +91,7 @@ public class ShatterOnDeath : MonoBehaviour
             yield return null;
         }
 
-        List<Rigidbody> pieces = Burst();
+        List<Rigidbody> pieces = splitCube != null ? Split() : Burst();
         yield return new WaitForSeconds(lieTime);
         yield return Shrink(pieces);
     }
@@ -108,6 +115,36 @@ public class ShatterOnDeath : MonoBehaviour
         {
             Vector3 away = (mesh.bounds.center - middle).normalized;
             pieces.Add(MakePiece(mesh.gameObject, away));
+        }
+        return pieces;
+    }
+
+    // Hides the one cube and fills its space with small ones wearing its material.
+    private List<Rigidbody> Split()
+    {
+        Transform source = splitCube.transform;
+        Bounds shape = splitCube.localBounds;
+        Vector3 cell = shape.size / piecesPerSide;
+        Vector3 middle = source.TransformPoint(shape.center);
+
+        // Its collider goes first, or the pieces would start inside it and be shoved out.
+        Collider whole = splitCube.GetComponent<Collider>();
+        if (whole != null) whole.enabled = false;
+        splitCube.enabled = false;
+
+        var pieces = new List<Rigidbody>(piecesPerSide * piecesPerSide * piecesPerSide);
+        for (int x = 0; x < piecesPerSide; x++)
+        for (int y = 0; y < piecesPerSide; y++)
+        for (int z = 0; z < piecesPerSide; z++)
+        {
+            Vector3 local = shape.min + Vector3.Scale(cell, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f));
+
+            GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            piece.transform.SetPositionAndRotation(source.TransformPoint(local), source.rotation);
+            piece.transform.localScale = Vector3.Scale(source.lossyScale, cell);
+            piece.GetComponent<MeshRenderer>().sharedMaterial = splitCube.sharedMaterial;
+
+            pieces.Add(MakePiece(piece, (piece.transform.position - middle).normalized));
         }
         return pieces;
     }

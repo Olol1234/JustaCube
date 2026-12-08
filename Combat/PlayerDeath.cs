@@ -61,6 +61,7 @@ public class PlayerDeath : MonoBehaviour
     // mid-tilt falls back flat (or tips over) rather than freezing at an angle.
     private void Update()
     {
-        if (IsDead && roller != null) roller.Release(Time.deltaTime);
+        // A switched-off roller (a shatter freezing the cube) must be left alone.
+        if (IsDead && roller != null && roller.enabled) roller.Release(Time.deltaTime);
     }
 }
