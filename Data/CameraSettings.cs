@@ -31,6 +31,10 @@ public class CameraSettings : ScriptableObject
     [Tooltip("Seconds to catch up with the target. 0 = locked on.")]
     [Min(0f)] public float followSmoothTime = 0.12f;
 
+    [Header("Rest")]
+    [Tooltip("Seconds to blend into (and out of) a checkpoint rest shot.")]
+    [Min(0.05f)] public float restBlendTime = 1.2f;
+
     [Header("Cursor")]
     public bool lockCursor = true;
 }

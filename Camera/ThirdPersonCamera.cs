@@ -7,10 +7,12 @@ using UnityEngine;
 // orbits again, even if a target is locked, and the follow runs on unscaled time so slow-mo
 // does not make the camera lag). Whoever starts an aim calls EnterAim / ExitAim; the camera
 // does not know who that is.
+// Resting: the look input is ignored and the camera blends to a fixed shot (a Transform placed
+// in the scene). The normal orbit keeps being computed underneath, so leaving blends back smoothly.
 [RequireComponent(typeof(TargetFinder))]
 public class ThirdPersonCamera : MonoBehaviour
 {
-    private enum CameraState { Free, Locked, Aiming }
+    private enum CameraState { Free, Locked, Aiming, Resting }
 
     // Announced so other scripts (e.g. the lock-on marker) can react without the camera knowing them.
     public event System.Action<Lockable> TargetLocked;
@@ -31,6 +33,11 @@ public class ThirdPersonCamera : MonoBehaviour
     private float pitchVelocity;
     private Vector3 focusPoint;
     private Vector3 focusVelocity;
+
+    private Transform restShot;
+    private float restBlend;   // 0 = normal orbit, 1 = fully on the rest shot
+
+    public bool IsResting => state == CameraState.Resting;
 
     private void Awake()
     {
@@ -136,6 +143,25 @@ public class ThirdPersonCamera : MonoBehaviour
         state = stateBeforeAim;
     }
 
+    // Blends to a fixed shot and ignores look input. A lock is dropped (nothing to look at while resting).
+    public void EnterRest(Transform shot)
+    {
+        if (shot == null || state == CameraState.Resting) return;
+
+        if (state == CameraState.Locked) Unlock();
+        restShot = shot;
+        state = CameraState.Resting;
+        yawVelocity = 0f;
+        pitchVelocity = 0f;
+    }
+
+    // Back to free look. The blend eases out on its own in LateUpdate.
+    public void ExitRest()
+    {
+        if (state != CameraState.Resting) return;
+        state = CameraState.Free;
+    }
+
     private void LateUpdate()
     {
         if (target == null || settings == null) return;
@@ -145,7 +171,8 @@ public class ThirdPersonCamera : MonoBehaviour
             Unlock();
 
         // Slow-mo must not make the camera lag behind the cube, so aiming follows on unscaled time.
-        float followDelta = state == CameraState.Aiming ? Time.unscaledDeltaTime : Time.deltaTime;
+        bool unscaled = state == CameraState.Aiming || state == CameraState.Resting;
+        float followDelta = unscaled ? Time.unscaledDeltaTime : Time.deltaTime;
         focusPoint = Vector3.SmoothDamp(focusPoint, FocusTarget(), ref focusVelocity,
             settings.followSmoothTime, Mathf.Infinity, followDelta);
 
@@ -154,12 +181,28 @@ public class ThirdPersonCamera : MonoBehaviour
             case CameraState.Free:
             case CameraState.Aiming: UpdateFree(); break;
             case CameraState.Locked: UpdateLocked(); break;
+            // Resting: yaw and pitch stay as they are.
         }
 
         Quaternion orbit = Quaternion.Euler(pitch, yaw, 0f);
-        transform.SetPositionAndRotation(
-            focusPoint - orbit * Vector3.forward * settings.distance,
-            Quaternion.Euler(pitch + settings.tiltOffset, yaw, 0f));
+        Vector3 position = focusPoint - orbit * Vector3.forward * settings.distance;
+        Quaternion rotation = Quaternion.Euler(pitch + settings.tiltOffset, yaw, 0f);
+
+        BlendRestShot(ref position, ref rotation);
+        transform.SetPositionAndRotation(position, rotation);
+    }
+
+    // Moves the blend toward 1 while resting and back to 0 after, then mixes the orbit pose with the shot.
+    private void BlendRestShot(ref Vector3 position, ref Quaternion rotation)
+    {
+        float goal = state == CameraState.Resting ? 1f : 0f;
+        restBlend = Mathf.MoveTowards(restBlend, goal, Time.unscaledDeltaTime / settings.restBlendTime);
+
+        if (restBlend <= 0f || restShot == null) return;
+
+        float eased = Mathf.SmoothStep(0f, 1f, restBlend);
+        position = Vector3.Lerp(position, restShot.position, eased);
+        rotation = Quaternion.Slerp(rotation, restShot.rotation, eased);
     }
 
     private void UpdateFree()
