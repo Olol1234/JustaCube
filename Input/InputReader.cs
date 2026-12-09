@@ -18,6 +18,7 @@ public class InputReader : ScriptableObject
     [SerializeField] private string fireActionPath = "Player/Fire";
     [SerializeField] private string releaseCursorActionPath = "Player/ReleaseCursor";
     [SerializeField] private string captureCursorActionPath = "Player/CaptureCursor";
+    [SerializeField] private string interactActionPath = "Player/Interact";
 
     // One action per skill slot, in slot order. The index is what SkillPerformed reports.
     [SerializeField] private string[] skillActionPaths = { "Player/Attack", "Player/Attack2", "Player/Attack3" };
@@ -30,6 +31,7 @@ public class InputReader : ScriptableObject
     public event Action FirePerformed;
     public event Action ReleaseCursorPerformed;
     public event Action CaptureCursorPerformed;
+    public event Action InteractPerformed;
     public event Action<int> SkillPerformed;   // slot index (0, 1, 2)
 
     public Vector2 Move => moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
@@ -46,6 +48,7 @@ public class InputReader : ScriptableObject
     private InputAction fireAction;
     private InputAction releaseCursorAction;
     private InputAction captureCursorAction;
+    private InputAction interactAction;
     private InputAction[] skillActions;
     private Action<InputAction.CallbackContext>[] skillHandlers;   // kept so Disable can unsubscribe the same ones
     private int users;
@@ -85,6 +88,9 @@ public class InputReader : ScriptableObject
         captureCursorAction = actions.FindAction(captureCursorActionPath, throwIfNotFound: true);
         captureCursorAction.performed += OnCaptureCursor;
         captureCursorAction.Enable();
+        interactAction = actions.FindAction(interactActionPath, throwIfNotFound: true);
+        interactAction.performed += OnInteract;
+        interactAction.Enable();
 
         skillActions = new InputAction[skillActionPaths.Length];
         skillHandlers = new Action<InputAction.CallbackContext>[skillActionPaths.Length];
@@ -121,6 +127,8 @@ public class InputReader : ScriptableObject
         releaseCursorAction.Disable();
         captureCursorAction.performed -= OnCaptureCursor;
         captureCursorAction.Disable();
+        interactAction.performed -= OnInteract;
+        interactAction.Disable();
         for (int i = 0; i < skillActions.Length; i++)
         {
             skillActions[i].performed -= skillHandlers[i];
@@ -136,6 +144,7 @@ public class InputReader : ScriptableObject
         fireAction = null;
         releaseCursorAction = null;
         captureCursorAction = null;
+        interactAction = null;
         skillActions = null;
         skillHandlers = null;
     }
@@ -158,4 +167,5 @@ public class InputReader : ScriptableObject
     private void OnFire(InputAction.CallbackContext ctx) => FirePerformed?.Invoke();
     private void OnReleaseCursor(InputAction.CallbackContext ctx) => ReleaseCursorPerformed?.Invoke();
     private void OnCaptureCursor(InputAction.CallbackContext ctx) => CaptureCursorPerformed?.Invoke();
+    private void OnInteract(InputAction.CallbackContext ctx) => InteractPerformed?.Invoke();
 }
