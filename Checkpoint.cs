@@ -113,9 +113,7 @@ public class Checkpoint : MonoBehaviour, IInteractable
         IsResting = true;
         restStartTime = Time.unscaledTime;
 
-        Scene scene = SceneManager.GetActiveScene();
-        Vector3 position = spawnPoint != null ? spawnPoint.position : transform.position;
-        RunState.SetCheckpoint(scene.name, position);
+        SaveCheckpoint();
 
         LockPlayer(user);
         playerHealth.HoldInvulnerable();
@@ -124,6 +122,16 @@ public class Checkpoint : MonoBehaviour, IInteractable
         Active = this;
         if (cam != null && restShot != null) cam.EnterRest(restShot);
         RestStarted?.Invoke(this);
+    }
+
+    // Saves where the cube is and which way the camera looks.
+    private void SaveCheckpoint()
+    {
+        if (playerRoller == null) return;
+
+        float yaw = cam != null ? cam.Yaw : 0f;
+        float pitch = cam != null ? cam.Pitch : 0f;
+        RunState.SetCheckpoint(SceneManager.GetActiveScene().name, playerRoller.transform.position, yaw, pitch);
     }
 
     // Standing still on the ground, nothing else controlling the cube.
@@ -150,6 +158,9 @@ public class Checkpoint : MonoBehaviour, IInteractable
     {
         if (Time.unscaledTime - restStartTime < leaveLockTime) return;
         if (playerHealth == null || playerHealth.IsDead) return;
+
+        // Save again: a tipped cube has settled flat by now, so this is the final spot.
+        SaveCheckpoint();
 
         leaving = true;
         LeaveStarted?.Invoke(this);
