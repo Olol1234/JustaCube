@@ -2,13 +2,12 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// The side menu shown while resting at a Checkpoint: Change Skills, Gear (placeholders for now)
+// The side menu shown while resting at any Checkpoint: Change Skills, Gear (placeholders for now)
 // and Exit. Works with the mouse and with arrows + Enter (Exit is selected first).
 // Put this on an object that stays active (the Canvas); `root` is a child that gets shown and hidden.
-// Only the UI knows the checkpoint, the checkpoint does not know the UI.
+// Only the UI knows the checkpoints, the checkpoints do not know the UI.
 public class UI_RestMenu : MonoBehaviour
 {
-    [SerializeField] private Checkpoint checkpoint;
     [Tooltip("The menu panel (a child holding the buttons). Not the object this script is on.")]
     [SerializeField] private GameObject root;
 
@@ -19,11 +18,8 @@ public class UI_RestMenu : MonoBehaviour
 
     private void OnEnable()
     {
-        if (checkpoint != null)
-        {
-            checkpoint.RestStarted += Show;
-            checkpoint.LeaveStarted += Hide;
-        }
+        Checkpoint.RestStarted += OnRestStarted;
+        Checkpoint.LeaveStarted += OnLeaveStarted;
 
         if (exitButton != null) exitButton.onClick.AddListener(OnExitClicked);
         Hide();
@@ -31,15 +27,16 @@ public class UI_RestMenu : MonoBehaviour
 
     private void OnDisable()
     {
-        if (checkpoint != null)
-        {
-            checkpoint.RestStarted -= Show;
-            checkpoint.LeaveStarted -= Hide;
-        }
+        Checkpoint.RestStarted -= OnRestStarted;
+        Checkpoint.LeaveStarted -= OnLeaveStarted;
 
         if (exitButton != null) exitButton.onClick.RemoveListener(OnExitClicked);
         Hide();
     }
+
+    private void OnRestStarted(Checkpoint started) => Show();
+
+    private void OnLeaveStarted(Checkpoint leaving) => Hide();
 
     private void Show()
     {
@@ -61,6 +58,6 @@ public class UI_RestMenu : MonoBehaviour
 
     private void OnExitClicked()
     {
-        if (checkpoint != null) checkpoint.Leave();
+        if (Checkpoint.Active != null) Checkpoint.Active.Leave();
     }
 }
