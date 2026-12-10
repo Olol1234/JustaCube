@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 // Orbits around a target using look input and follows its position only,
 // so the camera stays steady while the cube tumbles.
@@ -39,6 +40,10 @@ public class ThirdPersonCamera : MonoBehaviour
 
     public bool IsResting => state == CameraState.Resting;
 
+    // Current orbit angles in degrees, read by Checkpoint to save the view.
+    public float Yaw => yaw;
+    public float Pitch => pitch;
+
     private void Awake()
     {
         finder = GetComponent<TargetFinder>();
@@ -48,6 +53,14 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         yaw = transform.eulerAngles.y;
         pitch = settings.startPitch;
+
+        // Continue from the saved view after a checkpoint reload.
+        if (RunState.HasCheckpoint && RunState.CheckpointScene == SceneManager.GetActiveScene().name)
+        {
+            yaw = RunState.CheckpointYaw;
+            pitch = Mathf.Clamp(RunState.CheckpointPitch, settings.minPitch, settings.maxPitch);
+        }
+
         if (target != null) focusPoint = FocusTarget();
     }
 
