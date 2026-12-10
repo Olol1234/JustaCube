@@ -3,125 +3,101 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-// A rest point. Press Interact near it to rest: the checkpoint is saved, the player is locked and
-// safe, and the camera blends to a shot. Press Interact again to leave: a short delay for the
-// fade, then the scene reloads (mobs respawn, Health resets) and PlayerSpawn puts the cube back here.
-public class Checkpoint : MonoBehaviour
+// A rest point the player uses through PlayerInteractor. Interact to rest: the checkpoint is saved,
+// the player is locked and safe, and the camera blends to a shot. Interact again to leave: a short
+// delay for the fade, then the scene reloads and PlayerSpawn puts the cube back here.
+// Resting is refused while an enemy is fighting near the checkpoint.
+public class Checkpoint : MonoBehaviour, IInteractable
 {
     [Header("References")]
-    [SerializeField] private InputReader input;
     [SerializeField] private ThirdPersonCamera cam;
     [SerializeField] private Transform restShot;     // camera pose while resting; empty = no camera move
     [SerializeField] private Transform spawnPoint;   // where the cube appears; empty = this object
 
-    [Header("Detection")]
-    [SerializeField] private LayerMask playerMask;   // Player layer only
-    [SerializeField] private float reach = 3f;
-
     [Header("Rest")]
+    [Tooltip("Resting is refused while an enemy is fighting within this distance of the checkpoint. 0 = never refused.")]
+    [SerializeField] private float combatRange = 25f;
     [Tooltip("Interact is ignored this long after resting starts, so a double tap does not leave at once.")]
     [SerializeField] private float leaveLockTime = 0.8f;
     [Tooltip("Seconds between leaving and the reload. Match the UI fade.")]
     [SerializeField] private float leaveDelay = 0.6f;
 
     // For UI. The checkpoint does not know the UI exists.
-    public event Action PlayerEntered;
-    public event Action PlayerLeft;
     public event Action RestStarted;
     public event Action LeaveStarted;
 
-    public bool PlayerInRange { get; private set; }
     public bool IsResting { get; private set; }
 
-    private readonly Collider[] hits = new Collider[4];
     private Health playerHealth;
     private CubeRoller playerRoller;
     private float restStartTime;
     private bool invulnerableHeld;
     private bool leaving;
 
-    private void OnEnable()
+    // --- IInteractable ---
+
+    // Empty while leaving, so the prompt hides.
+    public string PromptText => leaving ? "" : IsResting ? "Leave" : "Rest";
+
+    // While resting the same key leaves, so the interactor sends every press here.
+    public bool HoldsFocus => IsResting;
+
+    public bool CanInteract(out string blockedReason)
     {
-        if (input == null)
+        blockedReason = null;
+
+        if (leaving) return false;
+        if (IsResting) return true;
+
+        if (EnemyCombatBrain.AnyFightingNear(transform.position, combatRange))
         {
-            Debug.LogWarning("Checkpoint: no InputReader assigned.", this);
-            return;
+            blockedReason = "Enemies nearby";
+            return false;
         }
-        input.Enable();
-        input.InteractPerformed += OnInteract;
+
+        return true;
     }
 
-    private void OnDisable()
-    {
-        if (input != null)
-        {
-            input.InteractPerformed -= OnInteract;
-            input.Disable();
-        }
-
-        if (invulnerableHeld && playerHealth != null) playerHealth.ReleaseInvulnerable();
-        invulnerableHeld = false;
-
-        if (PlayerInRange)
-        {
-            PlayerInRange = false;
-            PlayerLeft?.Invoke();
-        }
-    }
-
-    private void Update()
-    {
-        Health found = FindPlayer();
-        bool near = found != null;
-        if (near) playerHealth = found;
-
-        if (near != PlayerInRange)
-        {
-            PlayerInRange = near;
-            if (near) PlayerEntered?.Invoke();
-            else PlayerLeft?.Invoke();
-        }
-
-        // PlayerCubeInput is off while resting, so let a tipped cube settle here.
-        if (IsResting && playerRoller != null) playerRoller.Release(Time.deltaTime);
-    }
-
-    // A dead player does not count, so the prompt hides on death.
-    private Health FindPlayer()
-    {
-        int count = Physics.OverlapSphereNonAlloc(
-            transform.position, reach, hits, playerMask, QueryTriggerInteraction.Ignore);
-
-        for (int i = 0; i < count; i++)
-        {
-            Health health = hits[i].GetComponentInParent<Health>();
-            if (health != null && !health.IsDead) return health;
-        }
-        return null;
-    }
-
-    private void OnInteract()
+    public void Interact(GameObject user)
     {
         if (leaving) return;
 
         if (IsResting) TryLeave();
-        else if (PlayerInRange) TryStartRest();
+        else TryStartRest(user);
     }
 
-    private void TryStartRest()
-    {
-        CubeRoller roller = playerHealth.GetComponent<CubeRoller>();
-        if (roller == null || !IsSafeToRest(roller)) return;
+    // --- Unity ---
 
-        IsResting = true;
+    private void OnDisable()
+    {
+        if (invulnerableHeld && playerHealth != null) playerHealth.ReleaseInvulnerable();
+        invulnerableHeld = false;
+    }
+
+    private void Update()
+    {
+        // PlayerCubeInput is off while resting, so let a tipped cube settle here.
+        if (IsResting && playerRoller != null) playerRoller.Release(Time.deltaTime);
+    }
+
+    // --- Rest ---
+
+    private void TryStartRest(GameObject user)
+    {
+        Health health = user.GetComponent<Health>();
+        CubeRoller roller = user.GetComponent<CubeRoller>();
+        if (health == null || roller == null || !IsSafeToRest(roller)) return;
+
+        playerHealth = health;
         playerRoller = roller;
+        IsResting = true;
         restStartTime = Time.unscaledTime;
 
         Scene scene = SceneManager.GetActiveScene();
         Vector3 position = spawnPoint != null ? spawnPoint.position : transform.position;
         RunState.SetCheckpoint(scene.name, position);
 
-        LockPlayer(playerHealth.gameObject);
+        LockPlayer(user);
         playerHealth.HoldInvulnerable();
         invulnerableHeld = true;
 
@@ -167,8 +143,9 @@ public class Checkpoint : MonoBehaviour
 
     private void OnDrawGizmosSelected()
     {
-        Gizmos.color = Color.cyan;
-        Gizmos.DrawWireSphere(transform.position, reach);
+        // Orange = the area where fighting enemies block resting.
+        Gizmos.color = new Color(1f, 0.5f, 0f);
+        Gizmos.DrawWireSphere(transform.position, combatRange);
 
         if (spawnPoint != null)
         {
