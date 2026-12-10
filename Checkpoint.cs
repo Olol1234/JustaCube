@@ -14,6 +14,11 @@ public class Checkpoint : MonoBehaviour, IInteractable
     [SerializeField] private Transform restShot;     // camera pose while resting; empty = no camera move
     [SerializeField] private Transform spawnPoint;   // where the cube appears; empty = this object
 
+    [Header("Prompt")]
+    [Tooltip("Where the prompt floats. Empty = this object's position plus Prompt Height.")]
+    [SerializeField] private Transform promptAnchor;
+    [SerializeField] private float promptHeight = 2f;
+
     [Header("Rest")]
     [Tooltip("Resting is refused while an enemy is fighting within this distance of the checkpoint. 0 = never refused.")]
     [SerializeField] private float combatRange = 25f;
@@ -22,9 +27,13 @@ public class Checkpoint : MonoBehaviour, IInteractable
     [Tooltip("Seconds between leaving and the reload. Match the UI fade.")]
     [SerializeField] private float leaveDelay = 0.6f;
 
-    // For UI. The checkpoint does not know the UI exists.
-    public event Action RestStarted;
-    public event Action LeaveStarted;
+    // For UI. Static, so a menu or fade listens once for every checkpoint in the scene.
+    // The checkpoint does not know the UI exists.
+    public static event Action<Checkpoint> RestStarted;
+    public static event Action<Checkpoint> LeaveStarted;
+
+    // The checkpoint being rested at right now (null when none).
+    public static Checkpoint Active { get; private set; }
 
     public bool IsResting { get; private set; }
 
@@ -35,6 +44,9 @@ public class Checkpoint : MonoBehaviour, IInteractable
     private bool leaving;
 
     // --- IInteractable ---
+
+    public Vector3 PromptPosition =>
+        promptAnchor != null ? promptAnchor.position : transform.position + Vector3.up * promptHeight;
 
     // Empty while leaving, so the prompt hides.
     public string PromptText => leaving ? "" : IsResting ? "Leave" : "Rest";
@@ -76,6 +88,8 @@ public class Checkpoint : MonoBehaviour, IInteractable
 
     private void OnDisable()
     {
+        if (Active == this) Active = null;
+
         if (invulnerableHeld && playerHealth != null) playerHealth.ReleaseInvulnerable();
         invulnerableHeld = false;
     }
@@ -107,8 +121,9 @@ public class Checkpoint : MonoBehaviour, IInteractable
         playerHealth.HoldInvulnerable();
         invulnerableHeld = true;
 
+        Active = this;
         if (cam != null && restShot != null) cam.EnterRest(restShot);
-        RestStarted?.Invoke();
+        RestStarted?.Invoke(this);
     }
 
     // Standing still on the ground, nothing else controlling the cube.
@@ -137,7 +152,7 @@ public class Checkpoint : MonoBehaviour, IInteractable
         if (playerHealth == null || playerHealth.IsDead) return;
 
         leaving = true;
-        LeaveStarted?.Invoke();
+        LeaveStarted?.Invoke(this);
         StartCoroutine(LeaveRoutine());
     }
 
