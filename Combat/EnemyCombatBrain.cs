@@ -645,13 +645,6 @@ public class EnemyCombatBrain : MonoBehaviour
         mover.StopFacing();
     }
 
-    // TEMPORARY test: delete once the checkpoint uses AnyFightingNear.
-    [ContextMenu("Test: fighting near me (25 m)")]
-    private void TestFightingNearMe()
-    {
-        Debug.Log($"AnyFightingNear: {AnyFightingNear(transform.position, 25f)}", this);
-    }
-
     private void OnDrawGizmosSelected()
     {
         Gizmos.color = new Color(1f, 0.6f, 0f, 0.8f);
