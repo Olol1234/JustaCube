@@ -62,8 +62,14 @@ public class Checkpoint : MonoBehaviour, IInteractable
     {
         if (leaving) return;
 
-        if (IsResting) TryLeave();
+        if (IsResting) Leave();
         else TryStartRest(user);
+    }
+
+    // Same as the second Interact press. Also used by the rest menu's Exit button.
+    public void Leave()
+    {
+        if (IsResting && !leaving) TryLeave();
     }
 
     // --- Unity ---
