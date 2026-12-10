@@ -81,6 +81,8 @@ public class ThirdPersonCamera : MonoBehaviour
 
     private void OnCaptureCursor()
     {
+        // Resting keeps the cursor free, so a click on the rest menu does not lock it again.
+        if (state == CameraState.Resting) return;
         if (settings != null && settings.lockCursor) SetCursorLocked(true);
     }
 
@@ -153,6 +155,9 @@ public class ThirdPersonCamera : MonoBehaviour
         state = CameraState.Resting;
         yawVelocity = 0f;
         pitchVelocity = 0f;
+
+        // The rest menu needs the mouse.
+        SetCursorLocked(false);
     }
 
     // Back to free look. The blend eases out on its own in LateUpdate.
@@ -160,6 +165,8 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         if (state != CameraState.Resting) return;
         state = CameraState.Free;
+
+        if (settings != null && settings.lockCursor) SetCursorLocked(true);
     }
 
     private void LateUpdate()
