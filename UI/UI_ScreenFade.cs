@@ -1,14 +1,12 @@
 using UnityEngine;
 
 // A full-screen black fade. It starts black when the scene loads and lifts after a short hold,
-// and fades out when a Checkpoint starts leaving (so the reload is hidden).
+// and fades out when any Checkpoint starts leaving (so the reload is hidden).
 // Put this on a Canvas with a CanvasGroup and a stretched black Image; the Canvas should sit above
 // every other Canvas. Unscaled time, so it works while time is slowed or paused.
 [RequireComponent(typeof(CanvasGroup))]
 public class UI_ScreenFade : MonoBehaviour
 {
-    [Tooltip("Optional. Fades out when this checkpoint starts leaving.")]
-    [SerializeField] private Checkpoint checkpoint;
     [SerializeField] private float startHold = 0.2f;
     [SerializeField] private float fadeInTime = 0.8f;
     [Tooltip("Keep this at or below the checkpoint's leave delay, or the reload cuts the fade short.")]
@@ -33,15 +31,15 @@ public class UI_ScreenFade : MonoBehaviour
 
     private void OnEnable()
     {
-        if (checkpoint != null) checkpoint.LeaveStarted += OnLeaveStarted;
+        Checkpoint.LeaveStarted += OnLeaveStarted;
     }
 
     private void OnDisable()
     {
-        if (checkpoint != null) checkpoint.LeaveStarted -= OnLeaveStarted;
+        Checkpoint.LeaveStarted -= OnLeaveStarted;
     }
 
-    private void OnLeaveStarted() => FadeOut(fadeOutTime);
+    private void OnLeaveStarted(Checkpoint leaving) => FadeOut(fadeOutTime);
 
     public void FadeIn(float time, float delay = 0f) => StartFade(0f, time, delay);
 
