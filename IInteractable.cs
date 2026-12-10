@@ -8,6 +8,9 @@ public interface IInteractable
     // Short action label for the prompt, e.g. "Rest" or "Leave". The key name is added by the UI.
     string PromptText { get; }
 
+    // World point where the prompt floats (above the object).
+    Vector3 PromptPosition { get; }
+
     // False = shown but refused, with a reason for the prompt ("Enemies nearby").
     // Set blockedReason to null or empty when returning true.
     bool CanInteract(out string blockedReason);
