@@ -144,6 +144,33 @@ public class EnemyCombatBrain : MonoBehaviour
 
     public event Action<State> StateChanged; // new state
 
+    // True while the enemy is in a fight (anything but Idle and Stopped).
+    public bool IsFighting =>
+        Current == State.Choose || Current == State.Approach ||
+        Current == State.Attack || Current == State.Pause;
+
+    // Every enabled brain, so a script can ask "is anyone fighting near here?".
+    private static readonly List<EnemyCombatBrain> all = new List<EnemyCombatBrain>();
+
+    // Flat distance (height ignored). A range of 0 or less counts as "never in combat".
+    public static bool AnyFightingNear(Vector3 point, float range)
+    {
+        if (range <= 0f) return false;
+
+        float rangeSqr = range * range;
+        for (int i = 0; i < all.Count; i++)
+        {
+            EnemyCombatBrain brain = all[i];
+            if (!brain.IsFighting) continue;
+
+            Vector3 offset = brain.transform.position - point;
+            offset.y = 0f;
+            if (offset.sqrMagnitude <= rangeSqr) return true;
+        }
+
+        return false;
+    }
+
     private EnemyMover mover;
     private Health ownHealth;
     private Health targetHealth;
@@ -178,6 +205,8 @@ public class EnemyCombatBrain : MonoBehaviour
 
     private void OnEnable()
     {
+        all.Add(this);
+
         if (ownHealth != null)
         {
             ownHealth.Damaged += OnDamaged;
@@ -191,6 +220,8 @@ public class EnemyCombatBrain : MonoBehaviour
 
     private void OnDisable()
     {
+        all.Remove(this);
+
         if (ownHealth != null)
         {
             ownHealth.Damaged -= OnDamaged;
@@ -612,6 +643,13 @@ public class EnemyCombatBrain : MonoBehaviour
     {
         mover.StopMoving();
         mover.StopFacing();
+    }
+
+    // TEMPORARY test: delete once the checkpoint uses AnyFightingNear.
+    [ContextMenu("Test: fighting near me (25 m)")]
+    private void TestFightingNearMe()
+    {
+        Debug.Log($"AnyFightingNear: {AnyFightingNear(transform.position, 25f)}", this);
     }
 
     private void OnDrawGizmosSelected()
