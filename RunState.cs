@@ -10,11 +10,17 @@ public static class RunState
     public static string CheckpointScene { get; private set; }
     public static Vector3 CheckpointPosition { get; private set; }
 
-    public static void SetCheckpoint(string sceneName, Vector3 position)
+    // Camera angle (degrees) at the moment of resting, so the player continues facing the same way.
+    public static float CheckpointYaw { get; private set; }
+    public static float CheckpointPitch { get; private set; }
+
+    public static void SetCheckpoint(string sceneName, Vector3 position, float yaw, float pitch)
     {
         HasCheckpoint = true;
         CheckpointScene = sceneName;
         CheckpointPosition = position;
+        CheckpointYaw = yaw;
+        CheckpointPitch = pitch;
     }
 
     public static void MarkBossDead(string id)
@@ -34,6 +40,8 @@ public static class RunState
         HasCheckpoint = false;
         CheckpointScene = null;
         CheckpointPosition = Vector3.zero;
+        CheckpointYaw = 0f;
+        CheckpointPitch = 0f;
         deadBosses.Clear();
     }
 
