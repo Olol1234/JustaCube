@@ -1,10 +1,10 @@
 using System;
 using UnityEngine;
 
-// One extra visual a skill spawns at a moment of its choosing (cast, impact, a second burst).
-// It does not know when to play: the skill or its runner calls Spawn. Lives inside skill assets.
+// Spawns one extra visual (a particle prefab) at a moment the caller chooses: a cast, an impact, a landing.
+// It does not know when to play: the skill, motion or other script calls Spawn. Embeds in any script or asset.
 [Serializable]
-public class SkillEffect
+public class EffectSpawner
 {
     [Tooltip("The effect to spawn, e.g. a particle prefab. Empty = nothing happens.")]
     public GameObject prefab;
