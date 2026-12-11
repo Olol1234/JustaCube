@@ -61,6 +61,8 @@ public class SpikeBurstData : SkillData
     [Header("Effects")]
     [Tooltip("Plays once at the owner's position when the burst starts (e.g. a dust ring). Empty prefab = none.")]
     public EffectSpawner impactEffect = new EffectSpawner();
+    [Tooltip("Plays at the ground point of every spike when it starts rising (e.g. a small dust puff). Keep it light: a burst has many spikes.")]
+    public EffectSpawner spikeEffect = new EffectSpawner();
 
     [Header("Surface")]
     [Tooltip("Layers a spike can rise from (the ground layer). A spot inside a block or over a pit is skipped.")]
@@ -173,6 +175,7 @@ public class SpikeBurstData : SkillData
             lowerTime = lowerTime,
             damage = damage,
             prefab = spikePrefab,
+            effect = spikeEffect,
             knockbackStrength = knockbackStrength,
             knockbackStunTime = knockbackStunTime,
             knockbackCentre = centre,

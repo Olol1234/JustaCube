@@ -19,6 +19,7 @@ public struct SpikeStyle
     public float lowerTime;
     public float damage;
     public GameObject prefab;     // empty = a plain cube
+    public EffectSpawner effect;  // played at each spike's ground point when it starts; null or empty = none
 
     // Optional push with each hit, flat and away from knockbackCentre. Strength 0 = no push.
     public float knockbackStrength;
@@ -120,7 +121,11 @@ public class EarthSpikeRunner : MonoBehaviour
             }
 
             allFinished = false;
-            if (spike.visual == null) spike.visual = CreateVisual(spike.spec.size);
+            if (spike.visual == null)
+            {
+                spike.visual = CreateVisual(spike.spec.size);
+                style.effect?.Spawn(spike.spec.groundPoint, Quaternion.identity);
+            }
 
             // 0 = buried (top level with the ground), 1 = fully up (bottom level with the ground).
             float rise;
