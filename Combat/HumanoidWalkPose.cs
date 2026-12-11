@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // Poses a humanoid's joints into a walk, based on how far it has actually moved.
-// It never moves the object itself (apart from the temporary test walk at the bottom).
+// It never moves the object itself.
 // The walk numbers come from a HumanoidWalkStyle asset. They are read every frame, so the asset
 // can be edited or swapped while the game runs.
 // The joints and their rest poses come from the HumanoidRig on the same object.
@@ -14,10 +14,6 @@ public class HumanoidWalkPose : MonoBehaviour
 
     [Header("Debug")]
     [SerializeField] private float phase;
-
-    [Header("Test (temporary)")]
-    [SerializeField] private float testSpeed = 2f;
-    private bool testWalking;
 
     private HumanoidRig rig;
     private Vector3 lastPosition;
@@ -33,11 +29,6 @@ public class HumanoidWalkPose : MonoBehaviour
     private void OnEnable()
     {
         lastPosition = transform.position;
-    }
-
-    private void Update()
-    {
-        MoveTest();
     }
 
     // LateUpdate, so any movement done in Update (by any script) is already applied.
@@ -111,19 +102,5 @@ public class HumanoidWalkPose : MonoBehaviour
     private static Quaternion Swing(float degrees)
     {
         return Quaternion.Euler(degrees, 0f, 0f);
-    }
-
-    // --- Temporary test walk: delete once the boss has real movement ---
-
-    [ContextMenu("Test: toggle walk")]
-    private void ToggleTestWalk()
-    {
-        testWalking = !testWalking;
-    }
-
-    private void MoveTest()
-    {
-        if (!testWalking) return;
-        transform.position += transform.forward * (testSpeed * Time.deltaTime);
     }
 }

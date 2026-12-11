@@ -30,7 +30,6 @@ public class TimeScaleController : ScriptableObject
     private readonly Dictionary<int, float> slowMoRequests = new Dictionary<int, float>();
     private int nextHandle = 1;
     private bool paused;
-    private int testHandle = -1;
 
     public float Scale { get; private set; } = 1f;
 
@@ -63,7 +62,6 @@ public class TimeScaleController : ScriptableObject
         slowMoRequests.Clear();
         paused = false;
         Scale = 1f;
-        testHandle = -1;
         Time.timeScale = 1f;
         Time.fixedDeltaTime = baseFixedDeltaTime;
     }
@@ -100,27 +98,5 @@ public class TimeScaleController : ScriptableObject
         if (Mathf.Approximately(target, Scale)) return;
         Scale = target;
         ScaleChanged?.Invoke(Scale);
-    }
-
-    // TEMPORARY test entries: right-click the asset's header in the Inspector while playing.
-    // Delete them once the aim uses this.
-    [ContextMenu("Test: toggle slow-mo 0.2")]
-    private void TestToggleSlowMo()
-    {
-        if (testHandle < 0)
-        {
-            testHandle = RequestSlowMo(0.2f);
-        }
-        else
-        {
-            Release(testHandle);
-            testHandle = -1;
-        }
-    }
-
-    [ContextMenu("Test: toggle pause")]
-    private void TestTogglePause()
-    {
-        Paused = !Paused;
     }
 }

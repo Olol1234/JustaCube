@@ -25,11 +25,6 @@ public class EnemyMover : MonoBehaviour
     [Tooltip("Small downward speed while grounded, so the controller stays on the floor.")]
     [Min(0f)] [SerializeField] private float groundStickSpeed = 2f;
 
-    [Header("Test (temporary)")]
-    [Tooltip("If assigned, walk to and face this object.")]
-    [SerializeField] private Transform testTarget;
-    [Min(0f)] [SerializeField] private float testStopDistance = 4f;
-
     private CharacterController controller;
 
     private Vector3 movePoint;
@@ -109,8 +104,6 @@ public class EnemyMover : MonoBehaviour
         float deltaTime = Time.deltaTime;
         if (deltaTime <= 0f || !controller.enabled) return; // paused, or nothing to move with
 
-        RunTest();
-
         UpdateFacing(deltaTime);
         if (!hasDrivePoint) UpdateHorizontalVelocity(deltaTime);
         UpdateVerticalSpeed(deltaTime);
@@ -173,20 +166,5 @@ public class EnemyMover : MonoBehaviour
         Vector3 offset = point - transform.position;
         offset.y = 0f;
         return offset;
-    }
-
-    // --- Temporary test: delete once the brain drives the mover ---
-
-    // Uses only the public requests, the same way the brain will.
-    private void RunTest()
-    {
-        if (testTarget == null) return;
-
-        Face(testTarget.position);
-
-        if (FlatOffsetTo(testTarget.position).magnitude > testStopDistance)
-            MoveTo(testTarget.position);
-        else
-            StopMoving();
     }
 }
