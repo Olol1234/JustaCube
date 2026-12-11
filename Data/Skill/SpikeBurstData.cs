@@ -58,6 +58,10 @@ public class SpikeBurstData : SkillData
     [Tooltip("Extra seconds the target stays stunned after landing, on top of its own recovery.")]
     [Min(0f)] public float knockbackStunTime = 0f;
 
+    [Header("Effects")]
+    [Tooltip("Plays once at the owner's position when the burst starts (e.g. a dust ring). Empty prefab = none.")]
+    public EffectSpawner impactEffect = new EffectSpawner();
+
     [Header("Surface")]
     [Tooltip("Layers a spike can rise from (the ground layer). A spot inside a block or over a pit is skipped.")]
     public LayerMask groundMask;
@@ -90,6 +94,8 @@ public class SpikeBurstData : SkillData
     // Picks the spots and hands them to a runner. Called at the impact (player) or at once (boss).
     void SpawnBurst(Vector3 origin, GameObject owner, LayerMask targetMask)
     {
+        impactEffect.Spawn(origin, Quaternion.identity);
+
         int count = Random.Range(minCount, Mathf.Max(minCount, maxCount) + 1);
 
         var specs = new List<SpikeSpec>(count);
