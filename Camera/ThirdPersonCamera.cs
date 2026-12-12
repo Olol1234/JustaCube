@@ -108,7 +108,8 @@ public class ThirdPersonCamera : MonoBehaviour
     // Lock key: unlock if locked, otherwise lock onto the best target (if any).
     private void OnLockOn()
     {
-        if (state == CameraState.Aiming) return;   // the lock key does nothing mid-aim
+        // The lock key does nothing mid-aim or while resting (it would leave the rest shot).
+        if (state == CameraState.Aiming || state == CameraState.Resting) return;
 
         if (state == CameraState.Locked)
         {

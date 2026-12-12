@@ -159,8 +159,9 @@ public class Checkpoint : MonoBehaviour, IInteractable
         if (Time.unscaledTime - restStartTime < leaveLockTime) return;
         if (playerHealth == null || playerHealth.IsDead) return;
 
-        // Save again: a tipped cube has settled flat by now, so this is the final spot.
-        SaveCheckpoint();
+        // Save again, as a tipped cube has settled by now. Skipped if it is falling,
+        // so a mid-air spot never becomes the respawn point.
+        if (IsSafeToRest(playerRoller)) SaveCheckpoint();
 
         leaving = true;
         LeaveStarted?.Invoke(this);
