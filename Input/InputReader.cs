@@ -19,6 +19,7 @@ public class InputReader : ScriptableObject
     [SerializeField] private string releaseCursorActionPath = "Player/ReleaseCursor";
     [SerializeField] private string captureCursorActionPath = "Player/CaptureCursor";
     [SerializeField] private string interactActionPath = "Player/Interact";
+    [SerializeField] private string pauseActionPath = "Player/Pause";
 
     // One action per skill slot, in slot order. The index is what SkillPerformed reports.
     [SerializeField] private string[] skillActionPaths = { "Player/Attack", "Player/Attack2", "Player/Attack3" };
@@ -33,10 +34,14 @@ public class InputReader : ScriptableObject
     public event Action CaptureCursorPerformed;
     public event Action InteractPerformed;
     public event Action<int> SkillPerformed;   // slot index (0, 1, 2)
+    public event Action PausePerformed;        // still raised while gameplay is blocked
 
-    public Vector2 Move => moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
-    public Vector2 Look => lookAction != null ? lookAction.ReadValue<Vector2>() : Vector2.zero;
-    public bool IsSprinting => sprintAction != null && sprintAction.IsPressed();
+    // A menu sets this: gameplay then reads no movement and hears no key presses.
+    public bool GameplayBlocked { get; set; }
+
+    public Vector2 Move => !GameplayBlocked && moveAction != null ? moveAction.ReadValue<Vector2>() : Vector2.zero;
+    public Vector2 Look => !GameplayBlocked && lookAction != null ? lookAction.ReadValue<Vector2>() : Vector2.zero;
+    public bool IsSprinting => !GameplayBlocked && sprintAction != null && sprintAction.IsPressed();
 
     private InputAction moveAction;
     private InputAction lookAction;
@@ -49,6 +54,7 @@ public class InputReader : ScriptableObject
     private InputAction releaseCursorAction;
     private InputAction captureCursorAction;
     private InputAction interactAction;
+    private InputAction pauseAction;
     private InputAction[] skillActions;
     private Action<InputAction.CallbackContext>[] skillHandlers;   // kept so Disable can unsubscribe the same ones
     private int users;
@@ -57,6 +63,7 @@ public class InputReader : ScriptableObject
     public void Enable()
     {
         if (users++ > 0) return;
+        GameplayBlocked = false; // the asset keeps values between play sessions
 
         moveAction = actions.FindAction(moveActionPath, throwIfNotFound: true);
         lookAction = actions.FindAction(lookActionPath, throwIfNotFound: true);
@@ -91,6 +98,9 @@ public class InputReader : ScriptableObject
         interactAction = actions.FindAction(interactActionPath, throwIfNotFound: true);
         interactAction.performed += OnInteract;
         interactAction.Enable();
+        pauseAction = actions.FindAction(pauseActionPath, throwIfNotFound: true);
+        pauseAction.performed += OnPause;
+        pauseAction.Enable();
 
         skillActions = new InputAction[skillActionPaths.Length];
         skillHandlers = new Action<InputAction.CallbackContext>[skillActionPaths.Length];
@@ -98,7 +108,7 @@ public class InputReader : ScriptableObject
         {
             int slot = i;   // copy, so each handler keeps its own slot number
             skillActions[i] = actions.FindAction(skillActionPaths[i], throwIfNotFound: true);
-            skillHandlers[i] = ctx => SkillPerformed?.Invoke(slot);
+            skillHandlers[i] = ctx => { if (!GameplayBlocked) SkillPerformed?.Invoke(slot); };
             skillActions[i].performed += skillHandlers[i];
             skillActions[i].Enable();
         }
@@ -129,6 +139,8 @@ public class InputReader : ScriptableObject
         captureCursorAction.Disable();
         interactAction.performed -= OnInteract;
         interactAction.Disable();
+        pauseAction.performed -= OnPause;
+        pauseAction.Disable();
         for (int i = 0; i < skillActions.Length; i++)
         {
             skillActions[i].performed -= skillHandlers[i];
@@ -145,6 +157,7 @@ public class InputReader : ScriptableObject
         releaseCursorAction = null;
         captureCursorAction = null;
         interactAction = null;
+        pauseAction = null;
         skillActions = null;
         skillHandlers = null;
     }
@@ -159,13 +172,19 @@ public class InputReader : ScriptableObject
         return action.GetBindingDisplayString(0);
     }
 
-    private void OnMove(InputAction.CallbackContext ctx) =>MoveChanged?.Invoke(ctx.ReadValue<Vector2>());
-    private void OnJump(InputAction.CallbackContext ctx) => JumpPerformed?.Invoke();
-    private void OnLockOn(InputAction.CallbackContext ctx) => LockOnPerformed?.Invoke();
-    private void OnDash(InputAction.CallbackContext ctx) => DashPerformed?.Invoke();
-    private void OnAim(InputAction.CallbackContext ctx) => AimPerformed?.Invoke();
-    private void OnFire(InputAction.CallbackContext ctx) => FirePerformed?.Invoke();
-    private void OnReleaseCursor(InputAction.CallbackContext ctx) => ReleaseCursorPerformed?.Invoke();
-    private void OnCaptureCursor(InputAction.CallbackContext ctx) => CaptureCursorPerformed?.Invoke();
-    private void OnInteract(InputAction.CallbackContext ctx) => InteractPerformed?.Invoke();
+    private void OnMove(InputAction.CallbackContext ctx) { if (!GameplayBlocked) MoveChanged?.Invoke(ctx.ReadValue<Vector2>()); }
+    private void OnJump(InputAction.CallbackContext ctx) => Raise(JumpPerformed);
+    private void OnLockOn(InputAction.CallbackContext ctx) => Raise(LockOnPerformed);
+    private void OnDash(InputAction.CallbackContext ctx) => Raise(DashPerformed);
+    private void OnAim(InputAction.CallbackContext ctx) => Raise(AimPerformed);
+    private void OnFire(InputAction.CallbackContext ctx) => Raise(FirePerformed);
+    private void OnReleaseCursor(InputAction.CallbackContext ctx) => Raise(ReleaseCursorPerformed);
+    private void OnCaptureCursor(InputAction.CallbackContext ctx) => Raise(CaptureCursorPerformed);
+    private void OnInteract(InputAction.CallbackContext ctx) => Raise(InteractPerformed);
+    private void OnPause(InputAction.CallbackContext ctx) => PausePerformed?.Invoke();
+
+    private void Raise(Action gameplayEvent)
+    {
+        if (!GameplayBlocked) gameplayEvent?.Invoke();
+    }
 }
