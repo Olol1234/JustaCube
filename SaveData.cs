@@ -12,10 +12,15 @@ public class SaveData
     public int version = CurrentVersion;
     public string savedAt; // local date and time, for the slot list
 
-    public string checkpointScene; // empty = never rested
+    public string checkpointScene; // where death sends you; empty = never rested
     public Vector3 checkpointPosition;
     public float checkpointYaw;
     public float checkpointPitch;
+
+    public string lastScene; // where Load Game puts you; empty = use the checkpoint
+    public Vector3 lastPosition;
+    public float lastYaw;
+    public float lastPitch;
 
     // Bosses and one-off enemies that must stay gone.
     public List<string> defeatedIds = new List<string>();

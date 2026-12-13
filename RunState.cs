@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Run data that must survive a scene reload (statics live in the domain, not the scene).
-// With a slot picked, every change to the progress is also written to that save file.
+// With a slot picked, progress is also written to that save file.
 public static class RunState
 {
     public const int NoSlot = -1;
@@ -20,6 +20,16 @@ public static class RunState
     public static float CheckpointYaw { get; private set; }
     public static float CheckpointPitch { get; private set; }
 
+    // The last safe place the player stood. Cleared on death.
+    public static string LastScene { get; private set; }
+    public static Vector3 LastPosition { get; private set; }
+    public static float LastYaw { get; private set; }
+    public static float LastPitch { get; private set; }
+
+    // The scene Load Game should open; null = a game that has no spot yet.
+    public static string ResumeScene =>
+        !string.IsNullOrEmpty(LastScene) ? LastScene : HasCheckpoint ? CheckpointScene : null;
+
     public static void SetCheckpoint(string sceneName, Vector3 position, float yaw, float pitch)
     {
         HasCheckpoint = true;
@@ -27,13 +37,46 @@ public static class RunState
         CheckpointPosition = position;
         CheckpointYaw = yaw;
         CheckpointPitch = pitch;
-        Write();
+        SetLastSpot(sceneName, position, yaw, pitch);
+        Save();
+    }
+
+    // Memory only; the caller decides how often to Save.
+    public static void SetLastSpot(string sceneName, Vector3 position, float yaw, float pitch)
+    {
+        LastScene = sceneName;
+        LastPosition = position;
+        LastYaw = yaw;
+        LastPitch = pitch;
+    }
+
+    public static void ClearLastSpot()
+    {
+        LastScene = null;
+        Save();
+    }
+
+    // Where to put the player in this scene: the last spot first, then the checkpoint.
+    public static bool TryGetSpawn(string sceneName, out Vector3 position, out float yaw, out float pitch)
+    {
+        if (LastScene == sceneName)
+        {
+            position = LastPosition;
+            yaw = LastYaw;
+            pitch = LastPitch;
+            return true;
+        }
+
+        position = CheckpointPosition;
+        yaw = CheckpointYaw;
+        pitch = CheckpointPitch;
+        return HasCheckpoint && CheckpointScene == sceneName;
     }
 
     public static void MarkBossDead(string id)
     {
         if (string.IsNullOrEmpty(id)) return;
-        if (defeatedIds.Add(id)) Write();
+        if (defeatedIds.Add(id)) Save();
     }
 
     public static bool IsBossDead(string id)
@@ -46,7 +89,7 @@ public static class RunState
     {
         ResetAll();
         Slot = slot;
-        Write();
+        Save();
     }
 
     // False = nothing usable in that slot, and the current state is left as it was.
@@ -63,6 +106,7 @@ public static class RunState
         CheckpointPosition = data.checkpointPosition;
         CheckpointYaw = data.checkpointYaw;
         CheckpointPitch = data.checkpointPitch;
+        SetLastSpot(data.lastScene, data.lastPosition, data.lastYaw, data.lastPitch);
         defeatedIds.UnionWith(data.defeatedIds);
         return true;
     }
@@ -76,10 +120,11 @@ public static class RunState
         CheckpointPosition = Vector3.zero;
         CheckpointYaw = 0f;
         CheckpointPitch = 0f;
+        SetLastSpot(null, Vector3.zero, 0f, 0f);
         defeatedIds.Clear();
     }
 
-    static void Write()
+    public static void Save()
     {
         if (Slot == NoSlot) return;
 
@@ -89,6 +134,10 @@ public static class RunState
             checkpointPosition = CheckpointPosition,
             checkpointYaw = CheckpointYaw,
             checkpointPitch = CheckpointPitch,
+            lastScene = LastScene,
+            lastPosition = LastPosition,
+            lastYaw = LastYaw,
+            lastPitch = LastPitch,
             defeatedIds = new List<string>(defeatedIds)
         };
         SaveSystem.Save(Slot, data);
