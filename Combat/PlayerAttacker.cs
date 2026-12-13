@@ -24,6 +24,17 @@ public class PlayerAttacker : MonoBehaviour
     // Read-only view of the slots, for the HUD.
     public SkillData GetSkill(int slot) => slot >= 0 && slot < slots.Length ? slots[slot] : null;
 
+    public int SlotCount => slots.Length;
+
+    // Changes what a slot holds (null empties it). The slot starts ready. Saving is the loadout's job.
+    public void SetSkill(int slot, SkillData skill)
+    {
+        if (slot < 0 || slot >= slots.Length) return;
+
+        slots[slot] = skill;
+        if (readyAt != null) readyAt[slot] = 0f;
+    }
+
     // How much of the slot's cooldown is left: 1 = just used, 0 = ready.
     public float CooldownFraction(int slot)
     {
