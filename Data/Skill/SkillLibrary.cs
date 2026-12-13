@@ -7,6 +7,8 @@ public class SkillLibrary : ScriptableObject
 {
     [SerializeField] private SkillData[] skills;
 
+    public IReadOnlyList<SkillData> Skills => skills;
+
     // Null for an empty or unknown ID.
     public SkillData Find(string id)
     {
