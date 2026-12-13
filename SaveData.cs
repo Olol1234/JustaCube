@@ -24,4 +24,8 @@ public class SaveData
 
     // Bosses and one-off enemies that must stay gone.
     public List<string> defeatedIds = new List<string>();
+
+    public List<string> unlockedSkills = new List<string>(); // skill IDs the player has earned
+    public List<string> equippedSkills = new List<string>(); // slot order, "" = empty slot; no items = never set
+    public List<string> collectedRewards = new List<string>(); // pickups already taken
 }

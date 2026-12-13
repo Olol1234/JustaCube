@@ -8,6 +8,12 @@ public static class RunState
     public const int NoSlot = -1;
 
     static readonly HashSet<string> defeatedIds = new HashSet<string>();
+    static readonly HashSet<string> unlockedSkills = new HashSet<string>();
+    static readonly HashSet<string> collectedRewards = new HashSet<string>();
+    static readonly List<string> equippedSkills = new List<string>();
+
+    // Skill IDs in slot order, "" = empty slot. No items = never set (keep the starting skills).
+    public static IReadOnlyList<string> EquippedSkills => equippedSkills;
 
     // NoSlot = nothing is written, e.g. after pressing Play straight into a game scene.
     public static int Slot { get; private set; } = NoSlot;
@@ -84,6 +90,36 @@ public static class RunState
         return !string.IsNullOrEmpty(id) && defeatedIds.Contains(id);
     }
 
+    public static void UnlockSkill(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        if (unlockedSkills.Add(id)) Save();
+    }
+
+    public static bool IsSkillUnlocked(string id)
+    {
+        return !string.IsNullOrEmpty(id) && unlockedSkills.Contains(id);
+    }
+
+    public static void CollectReward(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return;
+        if (collectedRewards.Add(id)) Save();
+    }
+
+    public static bool IsRewardCollected(string id)
+    {
+        return !string.IsNullOrEmpty(id) && collectedRewards.Contains(id);
+    }
+
+    // Replaces the whole loadout: one ID per slot, null or "" for an empty one.
+    public static void SetEquipped(IEnumerable<string> ids)
+    {
+        equippedSkills.Clear();
+        foreach (string id in ids) equippedSkills.Add(id ?? "");
+        Save();
+    }
+
     // Writes at once, so the slot's old game is replaced even before the first rest.
     public static void StartNewGame(int slot)
     {
@@ -108,6 +144,9 @@ public static class RunState
         CheckpointPitch = data.checkpointPitch;
         SetLastSpot(data.lastScene, data.lastPosition, data.lastYaw, data.lastPitch);
         defeatedIds.UnionWith(data.defeatedIds);
+        unlockedSkills.UnionWith(data.unlockedSkills);
+        collectedRewards.UnionWith(data.collectedRewards);
+        equippedSkills.AddRange(data.equippedSkills);
         return true;
     }
 
@@ -122,6 +161,9 @@ public static class RunState
         CheckpointPitch = 0f;
         SetLastSpot(null, Vector3.zero, 0f, 0f);
         defeatedIds.Clear();
+        unlockedSkills.Clear();
+        collectedRewards.Clear();
+        equippedSkills.Clear();
     }
 
     public static void Save()
@@ -138,7 +180,10 @@ public static class RunState
             lastPosition = LastPosition,
             lastYaw = LastYaw,
             lastPitch = LastPitch,
-            defeatedIds = new List<string>(defeatedIds)
+            defeatedIds = new List<string>(defeatedIds),
+            unlockedSkills = new List<string>(unlockedSkills),
+            collectedRewards = new List<string>(collectedRewards),
+            equippedSkills = new List<string>(equippedSkills)
         };
         SaveSystem.Save(Slot, data);
     }
