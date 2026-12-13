@@ -59,7 +59,7 @@ public static class SaveSystem
     }
 
     // A slot outside the range is a coding mistake, so it throws.
-    private static string GetPath(int slot)
+    public static string GetPath(int slot)
     {
         if (slot < 0 || slot >= SlotCount) throw new ArgumentOutOfRangeException(nameof(slot));
         return Path.Combine(Application.persistentDataPath, "save_" + slot + ".json");
