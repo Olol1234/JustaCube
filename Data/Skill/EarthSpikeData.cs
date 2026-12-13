@@ -63,6 +63,14 @@ public class EarthSpikeData : SkillData
     [Tooltip("Layers a spike can rise from (the ground / block layer). A block in the line's path stops it.")]
     public LayerMask groundMask;
 
+    public override string GetStats()
+    {
+        float length = startOffset + (segmentCount - 1) * segmentSpacing;
+        string lines = lineCount > 1 ? "Lines " + lineCount + "   " : "";
+        string push = knockbackStrength > 0f ? "Pushes   " : "";
+        return "Damage " + Format(damage) + "   Length " + Format(length) + "   " + lines + push + base.GetStats();
+    }
+
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;

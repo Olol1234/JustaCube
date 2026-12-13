@@ -68,6 +68,13 @@ public class SpikeBurstData : SkillData
     [Tooltip("Layers a spike can rise from (the ground layer). A spot inside a block or over a pit is skipped.")]
     public LayerMask groundMask;
 
+    public override string GetStats()
+    {
+        string push = knockbackStrength > 0f ? "Pushes   " : "";
+        return "Damage " + Format(damage) + "   Radius " + Format(outerRadius) + "   Spikes " + minCount + "-" + maxCount
+            + "   " + push + base.GetStats();
+    }
+
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;

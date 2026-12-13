@@ -76,6 +76,13 @@ public class RingWaveData : SkillData
     [Tooltip("Unlit material for the line. Empty = a plain one.")]
     public Material ringMaterial;
 
+    public override string GetStats()
+    {
+        string rings = ringCount > 1 ? "Rings " + ringCount + "   " : "";
+        string push = knockbackStrength > 0f ? "Pushes   " : "";
+        return "Damage " + Format(damage) + "   Radius " + Format(endRadius) + "   " + rings + push + base.GetStats();
+    }
+
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;

@@ -60,6 +60,14 @@ public class HammerSlamData : SkillData
     [Tooltip("The hammer. Its material should be transparent to fade. Empty = plain boxes.")]
     public GameObject hammerPrefab;
 
+    public override string GetStats()
+    {
+        float arc = Mathf.Abs(startAngle - ResolveEndAngle());
+        string push = knockbackStrength > 0f ? "Pushes   " : "";
+        return "Damage " + Format(damage) + "   Reach " + Format(reach) + "   Arc " + arc.ToString("0") + "°   "
+            + push + base.GetStats();
+    }
+
     public override bool Use(SkillContext ctx)
     {
         if (ctx.owner == null) return false;
