@@ -22,6 +22,21 @@ public class PlayerLoadout : MonoBehaviour
         ApplySaved();
     }
 
+    public int SlotCount => attacker.SlotCount;
+    public SkillData GetSkill(int slot) => attacker.GetSkill(slot);
+
+    // In library order, so the list on screen doesn't jump around.
+    public List<SkillData> GetUnlockedSkills()
+    {
+        var unlocked = new List<SkillData>();
+
+        foreach (SkillData skill in library.Skills)
+        {
+            if (skill != null && RunState.IsSkillUnlocked(skill.Id)) unlocked.Add(skill);
+        }
+        return unlocked;
+    }
+
     // Puts an unlocked skill in a slot (null empties it) and saves.
     // A skill that is already in another slot swaps places with this one.
     public void Equip(int slot, SkillData skill)
