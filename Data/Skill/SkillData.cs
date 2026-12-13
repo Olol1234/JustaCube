@@ -19,6 +19,18 @@ public abstract class SkillData : ScriptableObject
     [Tooltip("Optional: shown instead of the name.")]
     public Sprite icon;
 
+    [Tooltip("Shown in the loadout: one or two short sentences.")]
+    [TextArea(2, 4)] public string description;
+
+    // The name to show: displayName, or the asset's name if that is empty.
+    public string Title => string.IsNullOrEmpty(displayName) ? name : displayName;
+
+    // The numbers the loadout shows, read from the asset so they never go stale.
+    // Each skill type puts its own in front of the base ones.
+    public virtual string GetStats() => "Cooldown " + Format(cooldown) + " s";
+
+    protected static string Format(float value) => value.ToString("0.##");
+
     [Header("Use")]
     [Tooltip("Seconds before the same skill can be used again. Read by whatever fires the skill (the timer lives there, not here).")]
     [Min(0f)] public float cooldown = 0.5f;
