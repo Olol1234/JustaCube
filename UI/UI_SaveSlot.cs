@@ -39,7 +39,7 @@ public class UI_SaveSlot : MonoBehaviour
 
         label.text = (slot + 1) + "   " + Describe(used, data);
         slotButton.interactable = !loadMode || data != null;
-        deleteButton.gameObject.SetActive(used);
+        deleteButton.interactable = used; // always shown, greyed out on an empty slot
     }
 
     private static string Describe(bool used, SaveData data)
