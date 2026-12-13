@@ -1,41 +1,45 @@
 using System;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-// The loadout screen: click a slot, then the skill to put in it.
+// The loadout screen: pick a slot at the top, then Equip or Swap a skill from the list.
 // Put this on an object that stays active (the Canvas); `root` is the panel it shows and hides.
 public class UI_LoadoutPanel : MonoBehaviour
 {
     [SerializeField] private PlayerLoadout loadout;
     [SerializeField] private GameObject root;
 
-    [Header("Buttons")]
-    [Tooltip("One per slot, in slot order.")]
-    [SerializeField] private Button[] slotButtons;
+    [Header("Top")]
+    [Tooltip("The equipped skills, one per slot, in slot order. Each needs a button.")]
+    [SerializeField] private UI_SkillEntry[] slotEntries;
+    [Tooltip("Describes the picked slot's skill.")]
+    [SerializeField] private UI_SkillEntry detail;
 
-    [Tooltip("An inactive button inside the list. One copy is made per unlocked skill.")]
-    [SerializeField] private Button skillTemplate;
+    [Header("List")]
+    [Tooltip("An inactive row inside the scroll content. One copy is made per unlocked skill.")]
+    [SerializeField] private UI_SkillEntry rowTemplate;
+    [SerializeField] private ScrollRect scroll;
     [SerializeField] private Button backButton;
 
-    [Tooltip("Background of the selected slot. Keep it dark enough for the label.")]
+    [Tooltip("Background of the picked slot. Keep it dark enough for the letter.")]
     [SerializeField] private Color selectedColor = new Color(0.55f, 0.4f, 0.1f);
 
-    private readonly List<Button> skillButtons = new List<Button>();
+    private readonly List<UI_SkillEntry> rows = new List<UI_SkillEntry>();
+    private readonly List<SkillData> rowSkills = new List<SkillData>(); // same order as rows
     private Action closed;
     private int selectedSlot;
-    private Color normalColor; // the slot buttons' own background, put back when not selected
+    private Color normalColor; // the slot buttons' own background, put back when not picked
 
     private void Awake()
     {
-        normalColor = slotButtons[0].image.color;
+        normalColor = slotEntries[0].Button.image.color;
 
-        for (int i = 0; i < slotButtons.Length; i++)
+        for (int i = 0; i < slotEntries.Length; i++)
         {
             int slot = i; // each listener needs its own copy
-            slotButtons[i].onClick.AddListener(() => SelectSlot(slot));
+            slotEntries[i].Button.onClick.AddListener(() => SelectSlot(slot));
         }
         backButton.onClick.AddListener(Back);
         root.SetActive(false);
@@ -48,9 +52,8 @@ public class UI_LoadoutPanel : MonoBehaviour
         root.SetActive(true);
         BuildList();
         SelectSlot(0);
-
-        if (EventSystem.current != null)
-            EventSystem.current.SetSelectedGameObject(slotButtons[0].gameObject);
+        scroll.content.anchoredPosition = Vector2.zero;
+        Focus(slotEntries[0].Button);
     }
 
     public void Close()
@@ -72,45 +75,68 @@ public class UI_LoadoutPanel : MonoBehaviour
         Refresh();
     }
 
-    private void Choose(SkillData skill)
+    private void Equip(SkillData skill)
     {
         loadout.Equip(selectedSlot, skill);
         Refresh();
+
+        // The pressed button is greyed out now, so the keyboard goes back to the slot.
+        Focus(slotEntries[selectedSlot].Button);
     }
 
     // Rebuilt on every open, since skills can be unlocked in between.
     private void BuildList()
     {
-        foreach (Button button in skillButtons) Destroy(button.gameObject);
-        skillButtons.Clear();
+        foreach (UI_SkillEntry row in rows)
+        {
+            row.gameObject.SetActive(false); // Destroy waits a frame, the layout shouldn't count it
+            Destroy(row.gameObject);
+        }
+        rows.Clear();
+        rowSkills.Clear();
 
         foreach (SkillData skill in loadout.GetUnlockedSkills())
         {
-            Button button = Instantiate(skillTemplate, skillTemplate.transform.parent);
-            SetLabel(button, NameOf(skill));
-            button.onClick.AddListener(() => Choose(skill));
-            button.gameObject.SetActive(true);
-            skillButtons.Add(button);
+            UI_SkillEntry row = Instantiate(rowTemplate, rowTemplate.transform.parent);
+            row.Show(skill);
+            row.Button.onClick.AddListener(() => Equip(skill));
+            row.gameObject.SetActive(true);
+
+            rows.Add(row);
+            rowSkills.Add(skill);
         }
     }
 
     private void Refresh()
     {
-        for (int i = 0; i < slotButtons.Length; i++)
+        for (int i = 0; i < slotEntries.Length; i++)
         {
-            SetLabel(slotButtons[i], (i + 1) + ": " + NameOf(loadout.GetSkill(i)));
-            slotButtons[i].image.color = i == selectedSlot ? selectedColor : normalColor;
+            slotEntries[i].Show(loadout.GetSkill(i));
+            slotEntries[i].Button.image.color = i == selectedSlot ? selectedColor : normalColor;
+        }
+        detail.Show(loadout.GetSkill(selectedSlot));
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int at = SlotOf(rowSkills[i]);
+
+            if (at == selectedSlot) rows[i].SetButton("Equipped", false);
+            else rows[i].SetButton(at >= 0 ? "Swap" : "Equip", true);
         }
     }
 
-    private static string NameOf(SkillData skill)
+    // -1 = not in any slot.
+    private int SlotOf(SkillData skill)
     {
-        if (skill == null) return "Empty";
-        return string.IsNullOrEmpty(skill.displayName) ? skill.name : skill.displayName;
+        for (int i = 0; i < slotEntries.Length; i++)
+        {
+            if (loadout.GetSkill(i) == skill) return i;
+        }
+        return -1;
     }
 
-    private static void SetLabel(Button button, string text)
+    private static void Focus(Button button)
     {
-        button.GetComponentInChildren<TMP_Text>(true).text = text;
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(button.gameObject);
     }
 }
