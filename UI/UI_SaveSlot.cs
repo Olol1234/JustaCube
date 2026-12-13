@@ -47,8 +47,8 @@ public class UI_SaveSlot : MonoBehaviour
         if (!used) return "Empty";
         if (data == null) return "Damaged";
 
-        bool rested = !string.IsNullOrEmpty(data.checkpointScene);
-        string place = rested ? data.checkpointScene : "Not rested yet";
+        string place = !string.IsNullOrEmpty(data.lastScene) ? data.lastScene : data.checkpointScene;
+        if (string.IsNullOrEmpty(place)) place = "Not started";
         return place + "   " + data.savedAt;
     }
 

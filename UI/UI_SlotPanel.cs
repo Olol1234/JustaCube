@@ -105,7 +105,7 @@ public class UI_SlotPanel : MonoBehaviour
         SceneManager.LoadScene(gameScene);
     }
 
-    // A save that never rested starts at the beginning of the game scene.
+    // A save with no spot yet starts at the beginning of the game scene.
     private void Load(int slot)
     {
         if (!RunState.LoadSlot(slot))
@@ -113,7 +113,7 @@ public class UI_SlotPanel : MonoBehaviour
             Refresh();
             return;
         }
-        SceneManager.LoadScene(RunState.HasCheckpoint ? RunState.CheckpointScene : gameScene);
+        SceneManager.LoadScene(RunState.ResumeScene ?? gameScene);
     }
 
     private void SelectFirst()
