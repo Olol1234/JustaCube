@@ -7,6 +7,11 @@ using UnityEngine;
 // Data only: never write to it at runtime, one asset is shared by every use.
 public abstract class SkillData : ScriptableObject
 {
+    [Header("Identity")]
+    [Tooltip("What a save file stores. Player skills only. Never change it once a save contains it.")]
+    [SerializeField] private string id;
+    public string Id => id;
+
     [Header("Display")]
     [Tooltip("Shown on the HUD. Empty = the asset's file name.")]
     public string displayName;
