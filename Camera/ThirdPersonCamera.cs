@@ -54,11 +54,11 @@ public class ThirdPersonCamera : MonoBehaviour
         yaw = transform.eulerAngles.y;
         pitch = settings.startPitch;
 
-        // Continue from the saved view after a checkpoint reload.
-        if (RunState.HasCheckpoint && RunState.CheckpointScene == SceneManager.GetActiveScene().name)
+        // Continue from the saved view after a reload or a loaded game.
+        if (RunState.TryGetSpawn(SceneManager.GetActiveScene().name, out _, out float savedYaw, out float savedPitch))
         {
-            yaw = RunState.CheckpointYaw;
-            pitch = Mathf.Clamp(RunState.CheckpointPitch, settings.minPitch, settings.maxPitch);
+            yaw = savedYaw;
+            pitch = Mathf.Clamp(savedPitch, settings.minPitch, settings.maxPitch);
         }
 
         if (target != null) focusPoint = FocusTarget();
