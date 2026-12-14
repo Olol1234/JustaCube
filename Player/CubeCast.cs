@@ -31,8 +31,9 @@ public class CubeCast : MonoBehaviour, ICancellable
     // `onCancelled` is called only if the hold is interrupted, never when it finishes by itself, so
     // a skill can cancel its own effect (a hammer already in the world).
     // `customAxis` = the spin axis when the commit says Custom (ignored otherwise; zero = vertical).
+    // `onRelease` runs once when the active time ends, for an effect that leaves after the spin.
     public bool Play(CastCommit commit, float activeTime, Vector3 direction = default,
-        System.Action onCancelled = null, Vector3 customAxis = default)
+        System.Action onCancelled = null, Vector3 customAxis = default, System.Action onRelease = null)
     {
         if (commit == null || IsPlaying) return false;
         if (!roller.BeginControl(commit.controlMode)) return false;
@@ -60,7 +61,7 @@ public class CubeCast : MonoBehaviour, ICancellable
         }
 
         IsPlaying = true;
-        routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime), spinAxis));
+        routine = StartCoroutine(Run(commit, Mathf.Max(0f, activeTime), spinAxis, onRelease));
         return true;
     }
 
@@ -81,8 +82,9 @@ public class CubeCast : MonoBehaviour, ICancellable
         callback?.Invoke();
     }
 
-    private IEnumerator Run(CastCommit commit, float activeTime, Vector3 spinAxis)
+    private IEnumerator Run(CastCommit commit, float activeTime, Vector3 spinAxis, System.Action onRelease)
     {
+        bool released = false;
         Vector3 start = transform.position;
         Quaternion startRotation = transform.rotation;
         float total = activeTime + commit.recoveryTime;
@@ -96,8 +98,18 @@ public class CubeCast : MonoBehaviour, ICancellable
 
             float spin = SpinAngle(commit, activeTime, elapsed);
             transform.rotation = Quaternion.AngleAxis(spin, spinAxis) * startRotation;
+
+            if (!released && elapsed >= activeTime)
+            {
+                released = true;
+                onRelease?.Invoke();
+                if (!IsPlaying) yield break;   // cancelled from inside the release
+            }
             yield return null;
         }
+
+        // Only reached unreleased when both times are 0.
+        if (!released) onRelease?.Invoke();
 
         transform.SetPositionAndRotation(start, startRotation);
         routine = null;
