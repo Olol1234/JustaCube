@@ -50,6 +50,24 @@ public class AttackData : SkillData
     [Tooltip("How far (m) in front of the firer the shot starts, so it begins clear of the cube (a sweep does not detect colliders it already overlaps).")]
     [Min(0f)] public float spawnOffset = 1.2f;
 
+    [Tooltip("Fly flat along the ground, ignoring the aim's pitch.")]
+    public bool flyLevel = false;
+
+    [Header("Player commitment")]
+    [Tooltip("The player cube floats and spins, then the shot leaves. Leave off on an aim shot: the aim already holds the cube, so the cast would be refused.")]
+    public bool useCastSpin = false;
+
+    [Tooltip("Seconds of spin before the shot leaves.")]
+    [Min(0f)] public float releaseDelay = 0.25f;
+
+    [Tooltip("How the player cube is held. Ignored by a caster with no CubeCast.")]
+    public CastCommit commit = new CastCommit
+    {
+        spinAxis = SpinAxis.Yaw,
+        spinDegrees = 360f,
+        recoveryTime = 0.3f,
+    };
+
     public override bool Use(SkillContext ctx)
     {
         if (projectilePrefab == null)
@@ -58,10 +76,39 @@ public class AttackData : SkillData
             return false;
         }
 
-        Vector3 spawnPos = ctx.origin + ctx.direction * spawnOffset;
+        GameObject owner = ctx.owner;
+        LayerMask targets = ctx.targetMask;
+        Vector3 direction = flyLevel ? Flatten(ctx) : ctx.direction;
 
-        Projectile shot = Instantiate(projectilePrefab, spawnPos, Quaternion.LookRotation(ctx.direction));
-        shot.Init(this, ctx.direction, ctx.owner, ctx.targetMask);
-        return true;
+        CubeCast cast = useCastSpin && owner != null ? owner.GetComponent<CubeCast>() : null;
+        if (cast == null)
+        {
+            Fire(ctx.origin, direction, owner, targets);
+            return true;
+        }
+
+        // The shot leaves from where the cube is when the spin ends. An interrupted spin fires nothing.
+        return cast.Play(commit, releaseDelay, direction, onRelease: () =>
+        {
+            if (owner != null) Fire(owner.transform.position, direction, owner, targets);
+        });
+    }
+
+    private void Fire(Vector3 origin, Vector3 direction, GameObject owner, LayerMask targets)
+    {
+        Vector3 spawnPos = origin + direction * spawnOffset;
+
+        Projectile shot = Instantiate(projectilePrefab, spawnPos, Quaternion.LookRotation(direction));
+        shot.Init(this, direction, owner, targets);
+    }
+
+    // The aim on the ground plane. Aiming straight up or down falls back to the caster's facing.
+    private static Vector3 Flatten(SkillContext ctx)
+    {
+        Vector3 flat = Vector3.ProjectOnPlane(ctx.direction, Vector3.up);
+        if (flat.sqrMagnitude < 0.0001f && ctx.owner != null)
+            flat = Vector3.ProjectOnPlane(ctx.owner.transform.forward, Vector3.up);
+
+        return flat.sqrMagnitude < 0.0001f ? Vector3.forward : flat.normalized;
     }
 }
