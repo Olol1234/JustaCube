@@ -17,8 +17,21 @@ public class AttackData : SkillData
     [Tooltip("Distance (m) it can travel before it disappears.")]
     [Min(0.1f)] public float range = 30f;
 
-    [Tooltip("Edge length (m) of the cube-shaped projectile. Also the size of its hit area.")]
+    [Tooltip("Base size (m) of the projectile and its hit box, before the shape scale.")]
     [Min(0.05f)] public float size = 0.5f;
+
+    [Tooltip("Stretches the size: X = width, Y = height, Z = length along the flight. (1,1,1) = a cube.")]
+    public Vector3 shapeScale = Vector3.one;
+
+    [Header("Knockback")]
+    [Tooltip("Push along the flight direction. 0 = no push.")]
+    [Min(0f)] public float knockbackStrength = 0f;
+
+    [Tooltip("Extra stun (s) after a push.")]
+    [Min(0f)] public float knockbackStunTime = 0f;
+
+    // Final box size, never thinner than 0.05 so a bad value can't break the sweep.
+    public Vector3 HitSize => Vector3.Max(shapeScale * size, Vector3.one * 0.05f);
 
     [Header("Hit rules")]
     [Tooltip("How many targets it can hit before it stops. 1 = stops at the first hit.")]
