@@ -38,7 +38,8 @@ public class Projectile : MonoBehaviour
         source = owner;
         targetMask = targets;
 
-        transform.localScale = data.HitSize;
+        // Only the picture is scaled. The hit shape comes from the asset (see MakeProbe).
+        transform.localScale = data.visualScale;
         transform.rotation = Quaternion.LookRotation(direction);
 
         travelled = 0f;
@@ -67,11 +68,11 @@ public class Projectile : MonoBehaviour
         float reach = step;
         bool blocked = data.stopsAtBlocks && FindBlock(step, out reach);
 
-        DebugShapes.Sweep(transform.position, transform.rotation, data.HitSize, direction, reach,
-            DebugShapes.TeamColor(targetMask));
+        Probe hitProbe = MakeProbe(false);
+        DrawSweep(hitProbe, reach, DebugShapes.TeamColor(targetMask));
 
         // A sweep (not a point check) so a fast, small shot cannot skip over a thin target in one frame.
-        int count = Sweep(data.HitSize, reach, targetMask);
+        int count = Sweep(hitProbe, reach, targetMask);
 
         // The buffer is unordered, so sort by distance: the closest thing in the path comes first.
         Array.Sort(hitBuffer, 0, count, byDistance);
@@ -101,16 +102,14 @@ public class Projectile : MonoBehaviour
         if (blocked) Despawn();
     }
 
-    // Nearest block within this step. Width and height are capped, so a wide or tall shot
-    // is not stopped by the floor it skims or a wall it only grazes.
+    // Nearest block within this step. The shape is slimmed (see MakeProbe), so a wide or tall
+    // shot is not stopped by the floor it skims or a wall it only grazes.
     private bool FindBlock(float step, out float distance)
     {
-        Vector3 probe = data.HitSize;
-        probe.x = Mathf.Min(probe.x, MaxBlockProbe);
-        probe.y = Mathf.Min(probe.y, MaxBlockProbe);
+        Probe probe = MakeProbe(true);
 
-        // Yellow = the smaller box that tests for blocks.
-        DebugShapes.Sweep(transform.position, transform.rotation, probe, direction, step, Color.yellow);
+        // Yellow = the slimmer shape that tests for blocks.
+        DrawSweep(probe, step, Color.yellow);
 
         int count = Sweep(probe, step, blockMask);
         distance = step;
@@ -120,17 +119,91 @@ public class Projectile : MonoBehaviour
         return count > 0;
     }
 
-    private int Sweep(Vector3 boxSize, float distance, LayerMask mask)
+    // The shape to sweep with: the asset's hit shape, or its slimmer version for blocks.
+    private struct Probe
     {
-        return Physics.BoxCastNonAlloc(
-            transform.position,
-            boxSize * 0.5f,
-            direction,
-            hitBuffer,
-            transform.rotation,
-            distance,
-            mask,
-            QueryTriggerInteraction.Ignore);
+        public HitShape shape;
+        public Vector3 box;     // Box: full size
+        public float radius;    // Sphere and Capsule
+        public float length;    // Capsule: tip to tip along the flight
+    }
+
+    private Probe MakeProbe(bool forBlocks)
+    {
+        float maxRadius = MaxBlockProbe * 0.5f;
+        var probe = new Probe { shape = data.hitShape };
+
+        switch (data.hitShape)
+        {
+            case HitShape.Sphere:
+                probe.radius = forBlocks ? Mathf.Min(data.sphereRadius, maxRadius) : data.sphereRadius;
+                break;
+
+            case HitShape.Capsule:
+                probe.radius = forBlocks ? Mathf.Min(data.capsuleRadius, maxRadius) : data.capsuleRadius;
+                probe.length = Mathf.Max(data.capsuleLength, probe.radius * 2f);
+                break;
+
+            default:
+                probe.box = data.HitSize;
+                if (forBlocks)
+                {
+                    probe.box.x = Mathf.Min(probe.box.x, MaxBlockProbe);
+                    probe.box.y = Mathf.Min(probe.box.y, MaxBlockProbe);
+                }
+                break;
+        }
+        return probe;
+    }
+
+    private int Sweep(Probe probe, float distance, LayerMask mask)
+    {
+        switch (probe.shape)
+        {
+            case HitShape.Sphere:
+                return Physics.SphereCastNonAlloc(transform.position, probe.radius, direction,
+                    hitBuffer, distance, mask, QueryTriggerInteraction.Ignore);
+
+            case HitShape.Capsule:
+            {
+                float half = probe.length * 0.5f - probe.radius;
+                return Physics.CapsuleCastNonAlloc(
+                    transform.position - direction * half,
+                    transform.position + direction * half,
+                    probe.radius, direction, hitBuffer, distance, mask, QueryTriggerInteraction.Ignore);
+            }
+
+            default:
+                return Physics.BoxCastNonAlloc(transform.position, probe.box * 0.5f, direction, hitBuffer,
+                    transform.rotation, distance, mask, QueryTriggerInteraction.Ignore);
+        }
+    }
+
+    // Draws the shape at the start and the end of this frame's sweep (editor only).
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    private void DrawSweep(Probe probe, float distance, Color color)
+    {
+        Vector3 start = transform.position;
+        Vector3 end = start + direction * distance;
+
+        switch (probe.shape)
+        {
+            case HitShape.Sphere:
+                DebugShapes.Sphere(start, probe.radius, color);
+                DebugShapes.Sphere(end, probe.radius, color);
+                Debug.DrawLine(start, end, color);
+                break;
+
+            case HitShape.Capsule:
+                DebugShapes.Capsule(start, transform.rotation, probe.length, probe.radius, color);
+                DebugShapes.Capsule(end, transform.rotation, probe.length, probe.radius, color);
+                Debug.DrawLine(start, end, color);
+                break;
+
+            default:
+                DebugShapes.Sweep(start, transform.rotation, probe.box, direction, distance, color);
+                break;
+        }
     }
 
     // Pushes flat along the flight. A strength of 0 (or a straight-down shot) pushes nothing.
