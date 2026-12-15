@@ -164,6 +164,8 @@ public class EarthSpikeRunner : MonoBehaviour
 
     private void HitTargets(Vector3 center, SpikeSpec spec)
     {
+        DebugShapes.Box(center, spec.rotation, spec.size, DebugShapes.TeamColor(targetMask));
+
         int count = Physics.OverlapBoxNonAlloc(
             center,
             spec.size * 0.5f,

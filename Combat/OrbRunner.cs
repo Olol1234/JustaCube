@@ -98,6 +98,9 @@ public class OrbRunner : MonoBehaviour
     // Floats along the flat direction. Returns false if it hit a block and ended.
     private bool Move(float dt)
     {
+        // Yellow: the orb itself hurts nothing, this is its size for the block check.
+        DebugShapes.Sphere(transform.position, spec.radius, Color.yellow);
+
         float step = spec.speed * dt;
         if (step <= 0f) return true;
 

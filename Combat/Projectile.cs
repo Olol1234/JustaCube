@@ -67,6 +67,9 @@ public class Projectile : MonoBehaviour
         float reach = step;
         bool blocked = data.stopsAtBlocks && FindBlock(step, out reach);
 
+        DebugShapes.Sweep(transform.position, transform.rotation, data.HitSize, direction, reach,
+            DebugShapes.TeamColor(targetMask));
+
         // A sweep (not a point check) so a fast, small shot cannot skip over a thin target in one frame.
         int count = Sweep(data.HitSize, reach, targetMask);
 
@@ -105,6 +108,9 @@ public class Projectile : MonoBehaviour
         Vector3 probe = data.HitSize;
         probe.x = Mathf.Min(probe.x, MaxBlockProbe);
         probe.y = Mathf.Min(probe.y, MaxBlockProbe);
+
+        // Yellow = the smaller box that tests for blocks.
+        DebugShapes.Sweep(transform.position, transform.rotation, probe, direction, step, Color.yellow);
 
         int count = Sweep(probe, step, blockMask);
         distance = step;

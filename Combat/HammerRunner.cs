@@ -223,6 +223,8 @@ public class HammerRunner : MonoBehaviour
     // One overlap test of the head box at a centre and rotation.
     private void HitBox(Vector3 center, Quaternion rotation)
     {
+        DebugShapes.Box(center, rotation, spec.headSize, DebugShapes.TeamColor(targetMask));
+
         int count = Physics.OverlapBoxNonAlloc(
             center,
             spec.headSize * 0.5f,

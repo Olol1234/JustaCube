@@ -146,6 +146,9 @@ public class RingWaveRunner : MonoBehaviour
         float radiusMid = (radiusBefore + radiusNow) * 0.5f;
         float boxLength = Mathf.Max(0.5f, spec.thickness);
 
+        DebugShapes.Band(center, transform.rotation, radiusMid - halfRadial, radiusMid + halfRadial,
+            spec.height * 0.5f, DebugShapes.TeamColor(targetMask));
+
         float sphereRadius = radiusNow + spec.thickness * 0.5f + spec.height * 0.5f;
         int candidates = Physics.OverlapSphereNonAlloc(center, sphereRadius, candidateBuffer,
             targetMask, QueryTriggerInteraction.Ignore);
