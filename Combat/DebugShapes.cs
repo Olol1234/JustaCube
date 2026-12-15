@@ -66,6 +66,27 @@ public static class DebugShapes
         Circle(center, Quaternion.Euler(0f, 0f, 90f), radius, color);
     }
 
+    // A capsule lying along the rotation's local Z. `length` is tip to tip.
+    [System.Diagnostics.Conditional("UNITY_EDITOR")]
+    public static void Capsule(Vector3 center, Quaternion rotation, float length, float radius, Color color)
+    {
+        if (!Enabled) return;
+
+        Vector3 axis = rotation * Vector3.forward;
+        Vector3 right = rotation * Vector3.right * radius;
+        Vector3 up = rotation * Vector3.up * radius;
+        float half = Mathf.Max(0f, length * 0.5f - radius);
+        Vector3 a = center - axis * half;
+        Vector3 b = center + axis * half;
+
+        Sphere(a, radius, color);
+        Sphere(b, radius, color);
+        Debug.DrawLine(a + right, b + right, color);
+        Debug.DrawLine(a - right, b - right, color);
+        Debug.DrawLine(a + up, b + up, color);
+        Debug.DrawLine(a - up, b - up, color);
+    }
+
     // A circle in the rotation's local XZ plane (its local Y is the normal).
     [System.Diagnostics.Conditional("UNITY_EDITOR")]
     public static void Circle(Vector3 center, Quaternion rotation, float radius, Color color)
