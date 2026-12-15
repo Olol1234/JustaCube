@@ -1,5 +1,9 @@
 using UnityEngine;
 
+// The shape a projectile hurts with. Sphere and capsule are measured by radius.
+// A capsule lies along the flight direction.
+public enum HitShape { Box, Sphere, Capsule }
+
 // A projectile skill: spawns a Projectile that flies a fixed straight line and damages what it
 // touches. The numbers live here, the flying and hitting live in Projectile.
 // `cooldown` is inherited from SkillData.
@@ -17,11 +21,28 @@ public class AttackData : SkillData
     [Tooltip("Distance (m) it can travel before it disappears.")]
     [Min(0.1f)] public float range = 30f;
 
-    [Tooltip("Base size (m) of the projectile and its hit box, before the shape scale.")]
-    [Min(0.05f)] public float size = 0.5f;
+    [Header("Hit shape")]
+    [Tooltip("The shape that hurts. It is separate from the prefab: use the debug draw to fit it to the visual.")]
+    public HitShape hitShape = HitShape.Box;
 
-    [Tooltip("Stretches the size: X = width, Y = height, Z = length along the flight. (1,1,1) = a cube.")]
+    [Tooltip("Box only: base size (m) of the hit box, before the shape scale.")]
+    [Min(0.05f)] public float size = 1f;
+
+    [Tooltip("Box only: stretches the size. X = width, Y = height, Z = length along the flight.")]
     public Vector3 shapeScale = Vector3.one;
+
+    [Tooltip("Sphere only: radius (m).")]
+    [Min(0.05f)] public float sphereRadius = 0.5f;
+
+    [Tooltip("Capsule only: radius (m) of the rounded body.")]
+    [Min(0.05f)] public float capsuleRadius = 0.25f;
+
+    [Tooltip("Capsule only: length (m) tip to tip along the flight. At least twice the radius.")]
+    [Min(0.1f)] public float capsuleLength = 1.5f;
+
+    [Header("Visual")]
+    [Tooltip("Scale of the prefab, as a multiplier on its own size. (1,1,1) = as drawn. It never changes the hit shape.")]
+    public Vector3 visualScale = Vector3.one;
 
     [Header("Knockback")]
     [Tooltip("Push along the flight direction. 0 = no push.")]
@@ -30,7 +51,7 @@ public class AttackData : SkillData
     [Tooltip("Extra stun (s) after a push.")]
     [Min(0f)] public float knockbackStunTime = 0f;
 
-    // Final box size, never thinner than 0.05 so a bad value can't break the sweep.
+    // Final box size (Box shape), never thinner than 0.05 so a bad value can't break the sweep.
     public Vector3 HitSize => Vector3.Max(shapeScale * size, Vector3.one * 0.05f);
 
     [Header("Hit rules")]
