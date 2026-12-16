@@ -71,7 +71,7 @@ public class AttackData : SkillData
     [Tooltip("How far (m) in front of the firer the shot starts, so it begins clear of the cube (a sweep does not detect colliders it already overlaps).")]
     [Min(0f)] public float spawnOffset = 1.2f;
 
-    [Tooltip("Fly flat along the ground, ignoring the aim's pitch.")]
+    [Tooltip("Fly flat, ignoring the aim's pitch. Ignored while locked on: the shot then aims at the target.")]
     public bool flyLevel = false;
 
     [Header("Player commitment")]
@@ -99,7 +99,8 @@ public class AttackData : SkillData
 
         GameObject owner = ctx.owner;
         LayerMask targets = ctx.targetMask;
-        Vector3 direction = flyLevel ? Flatten(ctx) : ctx.direction;
+        // A locked shot keeps its pitch, so it can aim down at the target from a jump.
+        Vector3 direction = flyLevel && ctx.target == null ? Flatten(ctx) : ctx.direction;
 
         CubeCast cast = useCastSpin && owner != null ? owner.GetComponent<CubeCast>() : null;
         if (cast == null)
