@@ -1,0 +1,114 @@
+using UnityEngine;
+
+// A flying cut: one or more wide, thin projectiles that fly a straight line, each rolled to its own
+// angle (0 = a flat horizontal slash, 90 = vertical). The projectile's numbers (prefab, speed, hit
+// box, damage) come from the AttackData in 'cut', so they are not repeated here.
+// With a CubeCast on the owner (the player) the cube spins and the cuts leave at the end of the
+// spin. A boss motion calls Use at the moment of the swing (set Release Delay to 0).
+// Data only: never write to it at runtime.
+[CreateAssetMenu(menuName = "TheOneCube/Flying Cut Data", fileName = "FlyingCutData")]
+public class FlyingCutData : SkillData
+{
+    [Header("Cut")]
+    [Tooltip("The projectile asset: prefab, speed, range, hit box, damage, knockback. Its own cast spin and cooldown are ignored here.")]
+    public AttackData cut;
+
+    [Header("Angle (degrees, roll around the flight line)")]
+    [Tooltip("Angle of the first cut. 0 = flat horizontal, 90 = vertical, 45 = a diagonal.")]
+    public float baseAngle = 0f;
+
+    [Tooltip("Added to the angle for each following cut (0 = all the same).")]
+    public float angleStep = 0f;
+
+    [Tooltip("Each cut's angle gets a random amount between minus and plus this (0 = off).")]
+    [Min(0f)] public float randomAngle = 0f;
+
+    [Header("Several cuts")]
+    [Tooltip("How many cuts leave at once. 1 = a single cut.")]
+    [Min(1)] public int cutCount = 1;
+
+    [Tooltip("Sideways spread between neighbouring cuts, in degrees (0 = all the same line).")]
+    [Min(0f)] public float fanAngle = 0f;
+
+    [Header("Timing")]
+    [Tooltip("Seconds from the cast to the cuts leaving. The player's spin runs in this time. A boss motion releases at the right moment, so use 0 there.")]
+    [Min(0f)] public float releaseDelay = 0.3f;
+
+    [Header("Player commitment")]
+    [Tooltip("How the player cube is held while it casts. Custom spin follows the first cut's plane. Ignored by a caster with no CubeCast.")]
+    public CastCommit commit = new CastCommit
+    {
+        spinAxis = SpinAxis.Custom,
+        spinDegrees = 360f,
+        floatHeight = 0.3f,
+        recoveryTime = 0.3f,
+    };
+
+    public override string GetStats()
+    {
+        string cuts = cutCount > 1 ? "Cuts " + cutCount + "   " : "";
+        string damage = cut != null ? "Damage " + Format(cut.damage) + "   " : "";
+        return damage + cuts + base.GetStats();
+    }
+
+    public override bool Use(SkillContext ctx)
+    {
+        if (cut == null || cut.projectilePrefab == null)
+        {
+            Debug.LogWarning($"{name}: no cut projectile (or it has no prefab).", this);
+            return false;
+        }
+
+        GameObject owner = ctx.owner;
+        LayerMask targets = ctx.targetMask;
+
+        // Same rule as AttackData: level flight only when not locked on.
+        Vector3 direction = cut.flyLevel && ctx.target == null ? Flatten(ctx) : ctx.direction;
+
+        // Each cut's own direction (a fan around up) and angle, worked out once at the cast.
+        int count = Mathf.Max(1, cutCount);
+        var directions = new Vector3[count];
+        var angles = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            float fan = (i - (count - 1) * 0.5f) * fanAngle;
+            directions[i] = Quaternion.AngleAxis(fan, Vector3.up) * direction;
+            angles[i] = baseAngle + i * angleStep + Random.Range(-randomAngle, randomAngle);
+        }
+
+        CubeCast cast = owner != null ? owner.GetComponent<CubeCast>() : null;
+        if (cast == null)
+        {
+            FireAll(ctx.origin, directions, angles, owner, targets);
+            return true;
+        }
+
+        // The spin axis is the first cut's plane normal (up for a flat cut). An interrupted spin
+        // fires nothing, and a refused hold is a refused cast.
+        Vector3 planeNormal = Quaternion.LookRotation(directions[0]) * Quaternion.Euler(0f, 0f, angles[0]) * Vector3.up;
+        return cast.Play(commit, releaseDelay, direction, null, planeNormal, onRelease: () =>
+        {
+            if (owner != null) FireAll(owner.transform.position, directions, angles, owner, targets);
+        });
+    }
+
+    private void FireAll(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
+    {
+        for (int i = 0; i < directions.Length; i++)
+        {
+            Vector3 spawnPos = origin + directions[i] * cut.spawnOffset;
+            Projectile shot = Instantiate(cut.projectilePrefab, spawnPos, Quaternion.LookRotation(directions[i]));
+            shot.Init(cut, directions[i], owner, targets, angles[i]);
+        }
+    }
+
+    // The aim on the ground plane. Aiming straight up or down falls back to the caster's facing.
+    private static Vector3 Flatten(SkillContext ctx)
+    {
+        Vector3 flat = Vector3.ProjectOnPlane(ctx.direction, Vector3.up);
+        if (flat.sqrMagnitude < 0.0001f && ctx.owner != null)
+            flat = Vector3.ProjectOnPlane(ctx.owner.transform.forward, Vector3.up);
+
+        return flat.sqrMagnitude < 0.0001f ? Vector3.forward : flat.normalized;
+    }
+}
