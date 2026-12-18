@@ -31,7 +31,8 @@ public class Projectile : MonoBehaviour
 
     // Call right after spawning. `dir` must be worked out by the caller (camera forward, or the
     // direction to the locked target at the moment of firing). `targets` = layers this shot can hurt.
-    public void Init(AttackData attackData, Vector3 dir, GameObject owner, LayerMask targets)
+    // `roll` turns the shot around its flight line (degrees), so a wide box can lie at an angle.
+    public void Init(AttackData attackData, Vector3 dir, GameObject owner, LayerMask targets, float roll = 0f)
     {
         data = attackData;
         direction = dir.normalized;
@@ -40,7 +41,7 @@ public class Projectile : MonoBehaviour
 
         // Only the picture is scaled. The hit shape comes from the asset (see MakeProbe).
         transform.localScale = data.visualScale;
-        transform.rotation = Quaternion.LookRotation(direction);
+        transform.rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(0f, 0f, roll);
 
         travelled = 0f;
         hitCount = 0;
