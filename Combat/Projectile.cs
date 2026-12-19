@@ -15,6 +15,12 @@ public class Projectile : MonoBehaviour
 
     // Shared by every projectile: avoids allocating a new array for each sweep.
     private static readonly RaycastHit[] hitBuffer = new RaycastHit[16];
+
+    // A surface whose normal points up at least this much is a floor to ride on. Anything else is a wall.
+    private const float FloorNormalY = 0.7f;
+
+    // How far below the step-up check height the ground ray looks (m).
+    private const float GroundSearchDepth = 3f;
     private static readonly Comparer<RaycastHit> byDistance =
         Comparer<RaycastHit>.Create((a, b) => a.distance.CompareTo(b.distance));
 
@@ -36,6 +42,14 @@ public class Projectile : MonoBehaviour
     {
         data = attackData;
         direction = dir.normalized;
+
+        // A ground rider always flies flat, so an aim pointing down cannot push it into the floor.
+        if (data.followGround)
+        {
+            Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (flat.sqrMagnitude > 0.0001f) direction = flat.normalized;
+        }
+
         source = owner;
         targetMask = targets;
 
@@ -64,6 +78,9 @@ public class Projectile : MonoBehaviour
 
         float step = Mathf.Min(data.speed * Time.deltaTime, remaining);
         if (step <= 0f) return;
+
+        // Set the height for this frame's step first, so the sweeps below run at the right height.
+        if (data.followGround) RideGround(step);
 
         // A block only shortens this frame's sweep, so targets behind it are not hit.
         float reach = step;
@@ -114,10 +131,36 @@ public class Projectile : MonoBehaviour
 
         int count = Sweep(probe, step, blockMask);
         distance = step;
+        bool found = false;
         for (int i = 0; i < count; i++)
-            distance = Mathf.Min(distance, hitBuffer[i].distance);
+        {
+            // A ground rider ignores floors: only walls (surfaces not facing up) stop it.
+            if (data.followGround && hitBuffer[i].normal.y > FloorNormalY) continue;
 
-        return count > 0;
+            distance = Mathf.Min(distance, hitBuffer[i].distance);
+            found = true;
+        }
+
+        return found;
+    }
+
+    // Moves this frame's height to the floor under the point the shot is about to reach. Looking
+    // ahead (not below) lets the sweep run over a small step instead of hitting its side. With no
+    // floor found (a ledge or pit) the height is kept, so the shot flies on level.
+    private void RideGround(float step)
+    {
+        Vector3 ahead = transform.position + direction * step;
+        Vector3 rayStart = ahead + Vector3.up * data.maxStepUp;
+
+        if (!Physics.Raycast(rayStart, Vector3.down, out RaycastHit hit, data.maxStepUp + GroundSearchDepth,
+                blockMask, QueryTriggerInteraction.Ignore))
+            return;
+
+        if (hit.normal.y < FloorNormalY) return;
+
+        Vector3 pos = transform.position;
+        pos.y = hit.point.y + data.groundHover;
+        transform.position = pos;
     }
 
     // The shape to sweep with: the asset's hit shape, or its slimmer version for blocks.

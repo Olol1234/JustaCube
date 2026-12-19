@@ -74,6 +74,16 @@ public class AttackData : SkillData
     [Tooltip("Fly flat, ignoring the aim's pitch. Ignored while locked on: the shot then aims at the target.")]
     public bool flyLevel = false;
 
+    [Header("Ground riding")]
+    [Tooltip("The shot flies flat and rides the floor, following steps and bumps, instead of stopping at it. Walls still stop it. Needs the projectile's block mask set to the ground layer.")]
+    public bool followGround = false;
+
+    [Tooltip("How high above the floor it rides. Keep it above half the shot's height, or the shot skims the floor it rides on and may vanish.")]
+    [Min(0f)] public float groundHover = 0.4f;
+
+    [Tooltip("The tallest step it climbs. A block taller than this counts as a wall and stops it.")]
+    [Min(0f)] public float maxStepUp = 0.6f;
+
     [Header("Player commitment")]
     [Tooltip("The player cube floats and spins, then the shot leaves. Leave off on an aim shot: the aim already holds the cube, so the cast would be refused.")]
     public bool useCastSpin = false;
