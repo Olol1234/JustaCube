@@ -30,6 +30,9 @@ public class FlyingCutData : SkillData
     [Tooltip("Sideways spread between neighbouring cuts, in degrees (0 = all the same line).")]
     [Min(0f)] public float fanAngle = 0f;
 
+    [Tooltip("Sideways distance (m) between neighbouring cuts, so they leave side by side and fly parallel. 0 = all from the same spot. Combine with Fan Angle for a spread that also widens.")]
+    [Min(0f)] public float sideSpacing = 0f;
+
     [Header("Timing")]
     [Tooltip("Seconds from the cast to the cuts leaving. The player's spin runs in this time. A boss motion releases at the right moment, so use 0 there.")]
     [Min(0f)] public float releaseDelay = 0.3f;
@@ -96,7 +99,12 @@ public class FlyingCutData : SkillData
     {
         for (int i = 0; i < directions.Length; i++)
         {
-            Vector3 spawnPos = origin + directions[i] * cut.spawnOffset;
+            // Spread the cuts left and right of the aim, centred (index 0 of 2 = left, 1 = right).
+            // The sideways axis is flat, so a cut tilted by its angle still starts level with the others.
+            Vector3 side = Vector3.Cross(Vector3.up, directions[i]).normalized;
+            float shift = (i - (directions.Length - 1) * 0.5f) * sideSpacing;
+
+            Vector3 spawnPos = origin + directions[i] * cut.spawnOffset + side * shift;
             Projectile shot = Instantiate(cut.projectilePrefab, spawnPos, Quaternion.LookRotation(directions[i]));
             shot.Init(cut, directions[i], owner, targets, angles[i]);
         }
