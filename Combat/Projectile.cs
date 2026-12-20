@@ -158,9 +158,35 @@ public class Projectile : MonoBehaviour
 
         if (hit.normal.y < FloorNormalY) return;
 
+        // The shot's centre rides its lowest reach above the floor plus the hover gap, so a tilted or
+        // vertical shot rides on its lowest edge instead of sinking into the floor.
         Vector3 pos = transform.position;
-        pos.y = hit.point.y + data.groundHover;
+        pos.y = hit.point.y + data.groundHover + LowestReach();
         transform.position = pos;
+    }
+
+    // How far the hit shape reaches below its centre, given how it is turned right now.
+    private float LowestReach()
+    {
+        switch (data.hitShape)
+        {
+            case HitShape.Sphere:
+                return data.sphereRadius;
+
+            case HitShape.Capsule:
+                // The flight is flat, so the capsule's axis adds no height.
+                return data.capsuleRadius;
+
+            default:
+            {
+                // A turned box reaches down by the sum of each axis' vertical share of its half size.
+                Vector3 half = data.HitSize * 0.5f;
+                Quaternion rot = transform.rotation;
+                return Mathf.Abs((rot * Vector3.right).y) * half.x
+                     + Mathf.Abs((rot * Vector3.up).y) * half.y
+                     + Mathf.Abs((rot * Vector3.forward).y) * half.z;
+            }
+        }
     }
 
     // The shape to sweep with: the asset's hit shape, or its slimmer version for blocks.

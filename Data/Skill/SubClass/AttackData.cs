@@ -78,7 +78,7 @@ public class AttackData : SkillData
     [Tooltip("The shot flies flat and rides the floor, following steps and bumps, instead of stopping at it. Walls still stop it. Needs the projectile's block mask set to the ground layer.")]
     public bool followGround = false;
 
-    [Tooltip("How high above the floor it rides. Keep it above half the shot's height, or the shot skims the floor it rides on and may vanish.")]
+    [Tooltip("The gap between the shot's lowest point and the floor, however the shot is turned (a vertical cut rides on its lower end). Keep it above 0.1 or so, or the shot skims the floor.")]
     [Min(0f)] public float groundHover = 0.4f;
 
     [Tooltip("The tallest step it climbs. A block taller than this counts as a wall and stops it.")]
