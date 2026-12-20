@@ -33,6 +33,13 @@ public class FlyingCutData : SkillData
     [Tooltip("Sideways distance (m) between neighbouring cuts, so they leave side by side and fly parallel. 0 = all from the same spot. Combine with Fan Angle for a spread that also widens.")]
     [Min(0f)] public float sideSpacing = 0f;
 
+    [Header("Second wave")]
+    [Tooltip("Fires the same cuts a second time from the same spot, each turned 90 degrees from the first (a vertical cut then a horizontal one).")]
+    public bool secondWave = false;
+
+    [Tooltip("Seconds between the first wave and the second. 0 = both leave in the same moment.")]
+    [Min(0f)] public float secondWaveDelay = 0.1f;
+
     [Header("Timing")]
     [Tooltip("Seconds from the cast to the cuts leaving. The player's spin runs in this time. A boss motion releases at the right moment, so use 0 there.")]
     [Min(0f)] public float releaseDelay = 0.3f;
@@ -82,7 +89,7 @@ public class FlyingCutData : SkillData
         CubeCast cast = owner != null ? owner.GetComponent<CubeCast>() : null;
         if (cast == null)
         {
-            FireAll(ctx.origin, directions, angles, owner, targets);
+            Release(ctx.origin, directions, angles, owner, targets);
             return true;
         }
 
@@ -91,8 +98,22 @@ public class FlyingCutData : SkillData
         Vector3 planeNormal = Quaternion.LookRotation(directions[0]) * Quaternion.Euler(0f, 0f, angles[0]) * Vector3.up;
         return cast.Play(commit, releaseDelay, direction, null, planeNormal, onRelease: () =>
         {
-            if (owner != null) FireAll(owner.transform.position, directions, angles, owner, targets);
+            if (owner != null) Release(owner.transform.position, directions, angles, owner, targets);
         });
+    }
+
+    // One release: the first wave now, and the second (each angle turned 90 degrees) after its delay.
+    // Both use the same spot and directions, captured here, so a pushed cube changes nothing.
+    private void Release(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
+    {
+        FireAll(origin, directions, angles, owner, targets);
+        if (!secondWave) return;
+
+        var turned = new float[angles.Length];
+        for (int i = 0; i < angles.Length; i++)
+            turned[i] = angles[i] + 90f;
+
+        DelayedAction.Run(secondWaveDelay, () => FireAll(origin, directions, turned, owner, targets));
     }
 
     private void FireAll(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
