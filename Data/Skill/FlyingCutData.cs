@@ -40,6 +40,9 @@ public class FlyingCutData : SkillData
     [Tooltip("Seconds between the first wave and the second. 0 = both leave in the same moment.")]
     [Min(0f)] public float secondWaveDelay = 0.1f;
 
+    [Tooltip("The second wave does not ride the ground itself. It keeps its aim (ignoring floors) until its partner in the first wave starts riding, then stops changing height. Needs Follow Ground on the cut asset.")]
+    public bool secondWaveFollowsFirst = false;
+
     [Header("Timing")]
     [Tooltip("Seconds from the cast to the cuts leaving. The player's spin runs in this time. A boss motion releases at the right moment, so use 0 there.")]
     [Min(0f)] public float releaseDelay = 0.3f;
@@ -106,17 +109,21 @@ public class FlyingCutData : SkillData
     // Both use the same spot and directions, captured here, so a pushed cube changes nothing.
     private void Release(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
     {
-        FireAll(origin, directions, angles, owner, targets);
+        Projectile[] first = FireAll(origin, directions, angles, owner, targets, null);
         if (!secondWave) return;
 
         var turned = new float[angles.Length];
         for (int i = 0; i < angles.Length; i++)
             turned[i] = angles[i] + 90f;
 
-        DelayedAction.Run(secondWaveDelay, () => FireAll(origin, directions, turned, owner, targets));
+        Projectile[] leaders = secondWaveFollowsFirst ? first : null;
+        DelayedAction.Run(secondWaveDelay, () => FireAll(origin, directions, turned, owner, targets, leaders));
     }
 
-    private void FireAll(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
+    // Fires one wave and returns its shots. `leaders` (same order, may be null) are the first-wave shots
+    // each new shot follows; a leader that is already destroyed is fine.
+    private Projectile[] FireAll(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner,
+        LayerMask targets, Projectile[] leaders)
     {
         // Each cut shifts along its own thin axis (at right angles to its blade, in its flight plane),
         // so the blades always sit beside each other: sideways for a vertical cut, stacked for a
@@ -131,6 +138,7 @@ public class FlyingCutData : SkillData
             lowest = Mathf.Min(lowest, shifts[i].y);
         }
 
+        var shots = new Projectile[count];
         for (int i = 0; i < count; i++)
         {
             Vector3 spawnPos = origin + directions[i] * cut.spawnOffset + shifts[i];
@@ -139,7 +147,12 @@ public class FlyingCutData : SkillData
             // A ground rider sets its own height from the floor, so the stacking height is handed over
             // as a lift (the lowest cut of the wave gets 0, the others rise above it).
             shot.Init(cut, directions[i], owner, targets, angles[i], shifts[i].y - lowest);
+            if (leaders != null && i < leaders.Length) shot.Follow(leaders[i]);
+
+            shots[i] = shot;
         }
+
+        return shots;
     }
 
     // The aim on the ground plane. Aiming straight up or down falls back to the caster's facing.

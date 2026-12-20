@@ -31,7 +31,22 @@ public class Projectile : MonoBehaviour
     private float travelled;
     private int hitCount;
     private float rideLift;
+    private float roll;
     private bool initialized;
+
+    // Ground riding. A rider flies along its aim until it reaches its ride height, then flattens and
+    // follows the floor ("riding"). A follower rides nothing itself: it keeps its aim, ignoring floors,
+    // until its leader is riding (or gone), then flattens and keeps the height it has.
+    private bool riding;
+    private bool isFollower;
+    private bool flattened;
+    private Projectile leader;
+
+    // True once this shot has started following the floor. A follower reads it from its leader.
+    public bool IsRiding => riding;
+
+    // A shot that ignores floors when testing for blocks: only walls stop it.
+    private bool IgnoresFloors => data.followGround || isFollower;
 
     // Targets already hit, so a target with several colliders is not hit twice in one sweep.
     private readonly HashSet<Health> alreadyHit = new HashSet<Health>();
@@ -44,14 +59,13 @@ public class Projectile : MonoBehaviour
     {
         data = attackData;
         rideLift = lift;
+        this.roll = roll;
         direction = dir.normalized;
 
-        // A ground rider always flies flat, so an aim pointing down cannot push it into the floor.
-        if (data.followGround)
-        {
-            Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
-            if (flat.sqrMagnitude > 0.0001f) direction = flat.normalized;
-        }
+        riding = false;
+        isFollower = false;
+        flattened = false;
+        leader = null;
 
         source = owner;
         targetMask = targets;
@@ -64,6 +78,14 @@ public class Projectile : MonoBehaviour
         hitCount = 0;
         alreadyHit.Clear();
         initialized = true;
+    }
+
+    // Call after Init to make this shot a follower of `leadShot` (see the fields above). The leader may
+    // already be destroyed: the follower then flattens at once.
+    public void Follow(Projectile leadShot)
+    {
+        isFollower = true;
+        leader = leadShot;
     }
 
     private void Update()
@@ -83,7 +105,8 @@ public class Projectile : MonoBehaviour
         if (step <= 0f) return;
 
         // Set the height for this frame's step first, so the sweeps below run at the right height.
-        if (data.followGround) RideGround(step);
+        if (isFollower) FollowLeader();
+        else if (data.followGround) RideGround(step);
 
         // A block only shortens this frame's sweep, so targets behind it are not hit.
         float reach = step;
@@ -138,7 +161,7 @@ public class Projectile : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             // A ground rider ignores floors: only walls (surfaces not facing up) stop it.
-            if (data.followGround && hitBuffer[i].normal.y > FloorNormalY) continue;
+            if (IgnoresFloors && hitBuffer[i].normal.y > FloorNormalY) continue;
 
             distance = Mathf.Min(distance, hitBuffer[i].distance);
             found = true;
@@ -147,9 +170,10 @@ public class Projectile : MonoBehaviour
         return found;
     }
 
-    // Moves this frame's height to the floor under the point the shot is about to reach. Looking
-    // ahead (not below) lets the sweep run over a small step instead of hitting its side. With no
-    // floor found (a ledge or pit) the height is kept, so the shot flies on level.
+    // A rider: flies along its aim until it reaches the ride height above the floor ahead, then
+    // flattens and keeps its height on the floor from then on. Looking ahead (not below) lets the
+    // sweep run over a small step instead of hitting its side. With no floor found (a ledge or pit)
+    // the height is kept, so the shot flies on level.
     private void RideGround(float step)
     {
         Vector3 ahead = transform.position + direction * step;
@@ -161,11 +185,45 @@ public class Projectile : MonoBehaviour
 
         if (hit.normal.y < FloorNormalY) return;
 
+        if (!riding)
+        {
+            // Still on its way down (or level above the floor): ride only once the ride height is reached.
+            if (ahead.y > RideHeight(hit.point.y)) return;
+
+            riding = true;
+            FlattenDirection();
+        }
+
         // The shot's centre rides its lowest reach above the floor plus the hover gap, so a tilted or
         // vertical shot rides on its lowest edge instead of sinking into the floor.
         Vector3 pos = transform.position;
-        pos.y = hit.point.y + data.groundHover + LowestReach() + rideLift;
+        pos.y = RideHeight(hit.point.y);
         transform.position = pos;
+    }
+
+    // A follower keeps its aim (and its height) until its leader is riding or gone, then stops
+    // changing height. It never snaps to the floor itself.
+    private void FollowLeader()
+    {
+        if (flattened) return;
+        if (leader == null || leader.IsRiding) FlattenDirection();
+    }
+
+    private float RideHeight(float floorY)
+    {
+        return floorY + data.groundHover + LowestReach() + rideLift;
+    }
+
+    // Turns the flight level (no more climbing or falling) and rebuilds the rotation, keeping the roll.
+    private void FlattenDirection()
+    {
+        flattened = true;
+
+        Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+        if (flat.sqrMagnitude < 0.0001f) return;
+
+        direction = flat.normalized;
+        transform.rotation = Quaternion.LookRotation(direction) * Quaternion.Euler(0f, 0f, roll);
     }
 
     // How far the hit shape reaches below its centre, given how it is turned right now.
