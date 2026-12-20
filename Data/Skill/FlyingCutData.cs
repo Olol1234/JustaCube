@@ -30,7 +30,7 @@ public class FlyingCutData : SkillData
     [Tooltip("Sideways spread between neighbouring cuts, in degrees (0 = all the same line).")]
     [Min(0f)] public float fanAngle = 0f;
 
-    [Tooltip("Sideways distance (m) between neighbouring cuts, so they leave side by side and fly parallel. 0 = all from the same spot. Combine with Fan Angle for a spread that also widens.")]
+    [Tooltip("Distance (m) between neighbouring cuts, measured at right angles to the blades, so they always sit beside each other and fly parallel: sideways for a vertical cut, stacked for a horizontal one. 0 = all from the same spot. Combine with Fan Angle for a spread that also widens.")]
     [Min(0f)] public float sideSpacing = 0f;
 
     [Header("Second wave")]
@@ -118,16 +118,27 @@ public class FlyingCutData : SkillData
 
     private void FireAll(Vector3 origin, Vector3[] directions, float[] angles, GameObject owner, LayerMask targets)
     {
-        for (int i = 0; i < directions.Length; i++)
+        // Each cut shifts along its own thin axis (at right angles to its blade, in its flight plane),
+        // so the blades always sit beside each other: sideways for a vertical cut, stacked for a
+        // horizontal one, and in between for a diagonal.
+        int count = directions.Length;
+        var shifts = new Vector3[count];
+        float lowest = float.MaxValue;
+        for (int i = 0; i < count; i++)
         {
-            // Spread the cuts left and right of the aim, centred (index 0 of 2 = left, 1 = right).
-            // The sideways axis is flat, so a cut tilted by its angle still starts level with the others.
-            Vector3 side = Vector3.Cross(Vector3.up, directions[i]).normalized;
-            float shift = (i - (directions.Length - 1) * 0.5f) * sideSpacing;
+            Vector3 thin = Quaternion.LookRotation(directions[i]) * Quaternion.Euler(0f, 0f, angles[i]) * Vector3.up;
+            shifts[i] = thin * ((i - (count - 1) * 0.5f) * sideSpacing);
+            lowest = Mathf.Min(lowest, shifts[i].y);
+        }
 
-            Vector3 spawnPos = origin + directions[i] * cut.spawnOffset + side * shift;
+        for (int i = 0; i < count; i++)
+        {
+            Vector3 spawnPos = origin + directions[i] * cut.spawnOffset + shifts[i];
             Projectile shot = Instantiate(cut.projectilePrefab, spawnPos, Quaternion.LookRotation(directions[i]));
-            shot.Init(cut, directions[i], owner, targets, angles[i]);
+
+            // A ground rider sets its own height from the floor, so the stacking height is handed over
+            // as a lift (the lowest cut of the wave gets 0, the others rise above it).
+            shot.Init(cut, directions[i], owner, targets, angles[i], shifts[i].y - lowest);
         }
     }
 

@@ -30,6 +30,7 @@ public class Projectile : MonoBehaviour
     private LayerMask targetMask;
     private float travelled;
     private int hitCount;
+    private float rideLift;
     private bool initialized;
 
     // Targets already hit, so a target with several colliders is not hit twice in one sweep.
@@ -38,9 +39,11 @@ public class Projectile : MonoBehaviour
     // Call right after spawning. `dir` must be worked out by the caller (camera forward, or the
     // direction to the locked target at the moment of firing). `targets` = layers this shot can hurt.
     // `roll` turns the shot around its flight line (degrees), so a wide box can lie at an angle.
-    public void Init(AttackData attackData, Vector3 dir, GameObject owner, LayerMask targets, float roll = 0f)
+    // `lift` is extra height a ground rider keeps above its ride height (so shots can be stacked).
+    public void Init(AttackData attackData, Vector3 dir, GameObject owner, LayerMask targets, float roll = 0f, float lift = 0f)
     {
         data = attackData;
+        rideLift = lift;
         direction = dir.normalized;
 
         // A ground rider always flies flat, so an aim pointing down cannot push it into the floor.
@@ -161,7 +164,7 @@ public class Projectile : MonoBehaviour
         // The shot's centre rides its lowest reach above the floor plus the hover gap, so a tilted or
         // vertical shot rides on its lowest edge instead of sinking into the floor.
         Vector3 pos = transform.position;
-        pos.y = hit.point.y + data.groundHover + LowestReach();
+        pos.y = hit.point.y + data.groundHover + LowestReach() + rideLift;
         transform.position = pos;
     }
 
