@@ -51,6 +51,19 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     [Tooltip("Degrees the torso turns at the end, right-arm sign. Negative = the arm comes across.")]
     [SerializeField, Range(-90f, 90f)] private float swungWaistTwist = -35f;
 
+    [Header("2b. Double slash (swing back for a second cut)")]
+    [Tooltip("Releases twice: the swing, then the same path back. Each release is one use of the skill.")]
+    [SerializeField] private bool doubleSlash = false;
+
+    [Tooltip("Seconds between the two cuts.")]
+    [SerializeField, Min(0.1f)] private float releaseGap = 0.7f;
+
+    [Tooltip("When the swing back starts, as a part of the gap (0 to 1). The second cut leaves at the end of the gap, so a lower value = it leaves later in the swing back.")]
+    [SerializeField, Range(0f, 1f)] private float backStartPortion = 0.8f;
+
+    [Tooltip("Seconds the swing back takes.")]
+    [SerializeField, Min(0.05f)] private float backSwingTime = 0.25f;
+
     [Header("3. Return, and shared")]
     [Tooltip("How the walk pose takes the body back. Time and value both go from 0 to 1.")]
     [SerializeField] private AnimationCurve lowerCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
@@ -64,8 +77,10 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     [Tooltip("Draws the arm's wanted direction from the shoulder (needs Gizmos on in the Game view).")]
     [SerializeField] private bool drawArmDirections = false;
 
-    // Seconds since the swing began. Own timer, because the phases' lengths are not known here.
+    // Seconds since the swing and the swing back began. Own timers, because the phases' lengths
+    // are not known here.
     private float swingTimer;
+    private float backTimer;
 
     private PoseParts Parts => side == Side.Right
         ? PoseParts.Waist | PoseParts.RightArm
@@ -79,6 +94,10 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
 
     protected override Vector3 ReleaseOrigin => releasePoint != null ? releasePoint.position : base.ReleaseOrigin;
 
+    protected override int ReleaseCount => doubleSlash ? 2 : 1;
+
+    protected override float GetReleaseGap(int index) => releaseGap;
+
     protected override void OnPose(AttackPhase phase, float progress)
     {
         // Counts from the late part of locked through the follow-through and the return.
@@ -91,6 +110,17 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
             swingTimer += Time.deltaTime;
         else
             swingTimer = 0f;
+
+        // The Release phase is only seen in the gap between two cuts.
+        bool swingingBack = doubleSlash
+            && (phase == AttackPhase.FollowThrough
+                || phase == AttackPhase.Return
+                || (phase == AttackPhase.Release && progress >= backStartPortion));
+
+        if (swingingBack)
+            backTimer += Time.deltaTime;
+        else
+            backTimer = 0f;
 
         float weight;   // walk pose (0) -> slash pose (1)
         switch (phase)
@@ -107,6 +137,9 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
         }
 
         float swing = swingCurve.Evaluate(Mathf.Clamp01(swingTimer / swingTime));
+        float back = swingCurve.Evaluate(Mathf.Clamp01(backTimer / backSwingTime));
+        swing = Mathf.Lerp(swing, 0f, back);   // back toward the raised pose
+
         BodyPose pose = BodyPose.Lerp(Raised, Swung, swing);
 
         ApplyPose(pose, weight, 0f, drawArmDirections, Parts);
@@ -115,5 +148,6 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     protected override void OnStopped()
     {
         swingTimer = 0f;
+        backTimer = 0f;
     }
 }
