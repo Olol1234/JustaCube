@@ -28,6 +28,9 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     [Tooltip("Degrees the torso turns, right-arm sign: positive = toward the arm's side (the arm goes back). Flipped for the left.")]
     [SerializeField, Range(-90f, 90f)] private float raisedWaistTwist = 30f;
 
+    [Tooltip("Degrees both thighs swing forward when raised (a small crouch). 0 = standing.")]
+    [SerializeField, Range(0f, 60f)] private float raisedSquatAngle = 0f;
+
     [Header("2. Swing")]
     [Tooltip("When the swing starts, as a part of the locked phase (0 to 1). The release comes at the end of it, so a lower value = the cut leaves later in the swing.")]
     [SerializeField, Range(0f, 1f)] private float swingStartPortion = 0.6f;
@@ -51,6 +54,9 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     [Tooltip("Degrees the torso turns at the end, right-arm sign. Negative = the arm comes across.")]
     [SerializeField, Range(-90f, 90f)] private float swungWaistTwist = -35f;
 
+    [Tooltip("Degrees both thighs swing forward at the end of the swing. Deeper than raised = the cut drops into the legs.")]
+    [SerializeField, Range(0f, 60f)] private float swungSquatAngle = 0f;
+
     [Header("2b. Double slash (swing back for a second cut)")]
     [Tooltip("Releases twice: the swing, then the same path back. Each release is one use of the skill.")]
     [SerializeField] private bool doubleSlash = false;
@@ -68,6 +74,9 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     [Tooltip("How the walk pose takes the body back. Time and value both go from 0 to 1.")]
     [SerializeField] private AnimationCurve lowerCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
+    [Tooltip("Knee bend = squat angle x this. About 2 keeps the foot under the hip.")]
+    [SerializeField, Range(0f, 4f)] private float kneeRatio = 2f;
+
     [Tooltip("Which arm slashes.")]
     [SerializeField] private Side side = Side.Right;
 
@@ -83,14 +92,14 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
     private float backTimer;
 
     private PoseParts Parts => side == Side.Right
-        ? PoseParts.Waist | PoseParts.RightArm
-        : PoseParts.Waist | PoseParts.LeftArm;
+        ? PoseParts.Waist | PoseParts.RightArm | PoseParts.Legs
+        : PoseParts.Waist | PoseParts.LeftArm | PoseParts.Legs;
 
     // The twist is not mirrored by the arm code, so it flips for the left.
     private float TwistSign => side == Side.Right ? 1f : -1f;
 
-    private BodyPose Raised => new BodyPose(raisedArmDirection, raisedElbowBend, raisedWaistAngle, 0f, raisedWaistTwist * TwistSign);
-    private BodyPose Swung => new BodyPose(swungArmDirection, swungElbowBend, swungWaistAngle, 0f, swungWaistTwist * TwistSign);
+    private BodyPose Raised => new BodyPose(raisedArmDirection, raisedElbowBend, raisedWaistAngle, raisedSquatAngle, raisedWaistTwist * TwistSign);
+    private BodyPose Swung => new BodyPose(swungArmDirection, swungElbowBend, swungWaistAngle, swungSquatAngle, swungWaistTwist * TwistSign);
 
     protected override Vector3 ReleaseOrigin => releasePoint != null ? releasePoint.position : base.ReleaseOrigin;
 
@@ -142,7 +151,7 @@ public class HumanoidDiagonalSlashMotion : HumanoidPoseMotion
 
         BodyPose pose = BodyPose.Lerp(Raised, Swung, swing);
 
-        ApplyPose(pose, weight, 0f, drawArmDirections, Parts);
+        ApplyPose(pose, weight, kneeRatio, drawArmDirections, Parts);
     }
 
     protected override void OnStopped()
