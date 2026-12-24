@@ -28,13 +28,24 @@ public class SkillLibrary : ScriptableObject
     {
         if (skills == null) return;
 
-        HashSet<string> seen = new HashSet<string>();
+        // ID -> the first skill that used it, so a clash can name both.
+        Dictionary<string, SkillData> seen = new Dictionary<string, SkillData>();
         foreach (SkillData skill in skills)
         {
             if (skill == null) continue;
 
-            if (string.IsNullOrEmpty(skill.Id)) Debug.LogWarning(skill.name + " has no skill ID.", skill);
-            else if (!seen.Add(skill.Id)) Debug.LogWarning("Two skills share the ID '" + skill.Id + "'.", skill);
+            if (string.IsNullOrEmpty(skill.Id))
+            {
+                Debug.LogWarning(skill.name + " has no skill ID.", skill);
+            }
+            else if (seen.TryGetValue(skill.Id, out SkillData first))
+            {
+                Debug.LogWarning("Two skills share the ID '" + skill.Id + "': " + first.name + " and " + skill.name + ".", skill);
+            }
+            else
+            {
+                seen.Add(skill.Id, skill);
+            }
         }
     }
 }
