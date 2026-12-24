@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 // How rare a reward is. Decides the glow colour (through the rarity palette) and the popup accent.
@@ -35,7 +36,22 @@ public abstract class RewardData : ScriptableObject
     // The name to show: displayName, or the asset's name if that is empty.
     public string Title => string.IsNullOrEmpty(displayName) ? name : displayName;
 
-    // Give the reward to the player. Each subclass finds what it needs on the player object.
-    // The caller records the reward as collected, so this only applies the effect.
-    public abstract void Grant(GameObject player);
+    // Raised after a reward was given, for the popup and anything else that reacts.
+    public static event Action<RewardData> Granted;
+
+    // The one way to give a reward (pickup, boss kill): applies it once, records it, announces it.
+    // Returns false if this reward was already collected.
+    public bool Give(GameObject player)
+    {
+        if (RunState.IsRewardCollected(id)) return false;
+
+        Grant(player);
+        RunState.CollectReward(id);
+        Granted?.Invoke(this);
+        return true;
+    }
+
+    // Apply the effect. Each subclass finds what it needs on the player object.
+    // Do not call it directly: Give also records the reward and raises the event.
+    protected abstract void Grant(GameObject player);
 }

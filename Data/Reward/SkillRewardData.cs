@@ -9,7 +9,7 @@ public class SkillRewardData : RewardData
     [Tooltip("The skill to unlock. It needs an ID and an entry in the SkillLibrary.")]
     public SkillData skill;
 
-    public override void Grant(GameObject player)
+    protected override void Grant(GameObject player)
     {
         if (skill == null || string.IsNullOrEmpty(skill.Id))
         {
