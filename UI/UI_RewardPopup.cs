@@ -37,7 +37,12 @@ public class UI_RewardPopup : MonoBehaviour
     [Tooltip("Pause between two queued popups.")]
     [SerializeField, Min(0f)] private float gapTime = 0.2f;
 
-    private readonly Queue<RewardData> queue = new Queue<RewardData>();
+    [Header("Waiting")]
+    [Tooltip("Optional: a reward waits while this banner is showing.")]
+    [SerializeField] private UI_FelledBanner banner;
+
+    // Each entry remembers the earliest time it may show.
+    private readonly Queue<(RewardData reward, float readyTime)> queue = new Queue<(RewardData, float)>();
     private Coroutine running;
 
     private void Awake() => panel.alpha = 0f;
@@ -57,9 +62,9 @@ public class UI_RewardPopup : MonoBehaviour
         panel.alpha = 0f;
     }
 
-    private void OnGranted(RewardData reward)
+    private void OnGranted(RewardData reward, float delay)
     {
-        queue.Enqueue(reward);
+        queue.Enqueue((reward, Time.unscaledTime + delay));
         if (running == null) running = StartCoroutine(Run());
     }
 
@@ -67,7 +72,14 @@ public class UI_RewardPopup : MonoBehaviour
     {
         while (queue.Count > 0)
         {
-            Fill(queue.Dequeue());
+            var next = queue.Dequeue();
+
+            // One frame first, so a banner that starts on the same death is already busy.
+            yield return null;
+            while (Time.unscaledTime < next.readyTime || (banner != null && banner.IsBusy))
+                yield return null;
+
+            Fill(next.reward);
 
             yield return Fade(0f, 1f, fadeInTime);
             yield return new WaitForSecondsRealtime(holdTime);

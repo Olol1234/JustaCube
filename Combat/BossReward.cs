@@ -11,6 +11,9 @@ public class BossReward : MonoBehaviour
     [Tooltip("Who receives it. Empty = the object tagged Player.")]
     [SerializeField] private GameObject player;
 
+    [Tooltip("Seconds the popup waits after the kill. It also waits for a banner that is showing, so 0 is fine for a boss with one.")]
+    [SerializeField, Min(0f)] private float popupDelay = 2.5f;
+
     private Health health;
 
     private void Awake()
@@ -39,6 +42,6 @@ public class BossReward : MonoBehaviour
         if (reward == null || player == null) return;
 
         // False = already collected earlier, so nothing happens.
-        reward.Give(player);
+        reward.Give(player, popupDelay);
     }
 }

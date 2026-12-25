@@ -37,17 +37,18 @@ public abstract class RewardData : ScriptableObject
     public string Title => string.IsNullOrEmpty(displayName) ? name : displayName;
 
     // Raised after a reward was given, for the popup and anything else that reacts.
-    public static event Action<RewardData> Granted;
+    // The float is how long the popup should wait before showing it (the reward itself is given at once).
+    public static event Action<RewardData, float> Granted;
 
     // The one way to give a reward (pickup, boss kill): applies it once, records it, announces it.
     // Returns false if this reward was already collected.
-    public bool Give(GameObject player)
+    public bool Give(GameObject player, float popupDelay = 0f)
     {
         if (RunState.IsRewardCollected(id)) return false;
 
         Grant(player);
         RunState.CollectReward(id);
-        Granted?.Invoke(this);
+        Granted?.Invoke(this, popupDelay);
         return true;
     }
 

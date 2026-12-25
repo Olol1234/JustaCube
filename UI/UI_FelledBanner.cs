@@ -19,6 +19,9 @@ public class UI_FelledBanner : MonoBehaviour
     [SerializeField, Min(0f)] private float holdTime = 2.5f;
     [SerializeField, Min(0.05f)] private float fadeOutTime = 1f;
 
+    // True from the enemy's death until the banner has faded out, so others can wait for it.
+    public bool IsBusy { get; private set; }
+
     private void Awake() => banner.alpha = 0f;
 
     private void OnEnable()
@@ -29,18 +32,28 @@ public class UI_FelledBanner : MonoBehaviour
     private void OnDisable()
     {
         if (enemy != null) enemy.Died -= OnDied;
+        IsBusy = false;
     }
 
-    private void OnDied() => StartCoroutine(Show());
+    private void OnDied()
+    {
+        IsBusy = true;
+        StartCoroutine(Show());
+    }
 
     private IEnumerator Show()
     {
         yield return new WaitForSecondsRealtime(delay);
-        if (player != null && player.IsDead) yield break;
+        if (player != null && player.IsDead)
+        {
+            IsBusy = false;
+            yield break;
+        }
 
         yield return Fade(0f, 1f, fadeInTime);
         yield return new WaitForSecondsRealtime(holdTime);
         yield return Fade(1f, 0f, fadeOutTime);
+        IsBusy = false;
     }
 
     private IEnumerator Fade(float from, float to, float duration)
