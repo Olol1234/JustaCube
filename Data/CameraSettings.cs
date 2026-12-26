@@ -31,6 +31,14 @@ public class CameraSettings : ScriptableObject
     [Tooltip("Seconds to catch up with the target. 0 = locked on.")]
     [Min(0f)] public float followSmoothTime = 0.12f;
 
+    [Header("Collision")]
+    [Tooltip("Layers the camera cannot pass through. Nothing = no collision.")]
+    public LayerMask collisionMask;
+    [Tooltip("Size of the camera's hit sphere. Larger keeps it further off surfaces.")]
+    [Min(0.05f)] public float collisionRadius = 0.35f;
+    [Tooltip("Units per second the camera eases back out once the way is clear.")]
+    [Min(0.1f)] public float collisionReturnSpeed = 8f;
+
     [Header("Rest")]
     [Tooltip("Seconds to blend into (and out of) a checkpoint rest shot.")]
     [Min(0.05f)] public float restBlendTime = 1.2f;

@@ -35,6 +35,10 @@ public class ThirdPersonCamera : MonoBehaviour
     private Vector3 focusPoint;
     private Vector3 focusVelocity;
 
+    // How far the camera currently gets along each cast. Infinity = take the first result as is.
+    private float currentLift = Mathf.Infinity;
+    private float currentDistance = Mathf.Infinity;
+
     private Transform restShot;
     private float restBlend;   // 0 = normal orbit, 1 = fully on the rest shot
 
@@ -206,11 +210,43 @@ public class ThirdPersonCamera : MonoBehaviour
         }
 
         Quaternion orbit = Quaternion.Euler(pitch, yaw, 0f);
-        Vector3 position = focusPoint - orbit * Vector3.forward * settings.distance;
+        Vector3 pivot = ResolvePivot(followDelta);
+        Vector3 back = orbit * Vector3.back;
+        currentDistance = Ease(currentDistance, ClearDistance(pivot, back, settings.distance), followDelta);
+        Vector3 position = pivot + back * currentDistance;
         Quaternion rotation = Quaternion.Euler(pitch + settings.tiltOffset, yaw, 0f);
 
         BlendRestShot(ref position, ref rotation);
         transform.SetPositionAndRotation(position, rotation);
+    }
+
+    // The look-at point sits above the cube, so it can end up inside a low ceiling.
+    // Cast from the cube toward it and stop short of whatever is in the way.
+    private Vector3 ResolvePivot(float delta)
+    {
+        Vector3 toFocus = focusPoint - target.position;
+        float length = toFocus.magnitude;
+        if (length < 0.001f) return focusPoint;
+
+        Vector3 direction = toFocus / length;
+        currentLift = Ease(currentLift, ClearDistance(target.position, direction, length), delta);
+        return target.position + direction * currentLift;
+    }
+
+    // How far a camera-sized sphere can travel before it hits something on the collision mask.
+    private float ClearDistance(Vector3 from, Vector3 direction, float maxDistance)
+    {
+        return Physics.SphereCast(from, settings.collisionRadius, direction, out RaycastHit hit,
+            maxDistance, settings.collisionMask, QueryTriggerInteraction.Ignore)
+            ? hit.distance
+            : maxDistance;
+    }
+
+    // Pulls in at once (never shows the inside of a wall) and eases back out.
+    private float Ease(float current, float allowed, float delta)
+    {
+        if (allowed < current || float.IsInfinity(current)) return allowed;
+        return Mathf.MoveTowards(current, allowed, settings.collisionReturnSpeed * delta);
     }
 
     // Moves the blend toward 1 while resting and back to 0 after, then mixes the orbit pose with the shot.
