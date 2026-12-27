@@ -50,4 +50,11 @@ public struct MoodValues
 public class Mood : ScriptableObject
 {
     public MoodValues values;
+
+    // Not blended: how the area itself looks, seen from anywhere (used by PlaceLook).
+    [Header("Look of the place")]
+    public Color placeTint = Color.white;
+    public Color mistColor = Color.gray;
+    [Range(0f, 1f)] public float mistAmount;
+    [Min(1f)] public float mistHeight = 40f;
 }
