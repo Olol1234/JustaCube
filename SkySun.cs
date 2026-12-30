@@ -5,6 +5,8 @@ using UnityEngine;
 [DefaultExecutionOrder(100)]
 public class SkySun : MonoBehaviour
 {
+    private static readonly int GlowId = Shader.PropertyToID("_GlowDir");
+
     [SerializeField] private Transform cam; // empty = the main camera
 
     [Header("Place in the sky")]
@@ -27,5 +29,9 @@ public class SkySun : MonoBehaviour
 
         transform.position = cam.position + direction * distance;
         transform.localScale = Vector3.one * size; // every frame, so it can be tuned in Play mode
+
+        // the sky's glow sits behind the sun (w = 1 tells the shader to use it)
+        Material sky = RenderSettings.skybox;
+        if (sky != null) sky.SetVector(GlowId, new Vector4(direction.x, direction.y, direction.z, 1f));
     }
 }
