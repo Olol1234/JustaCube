@@ -2,10 +2,17 @@ using UnityEngine;
 
 // Keeps the sun in one direction from the camera, so it never gets closer or farther.
 // Runs after the camera scripts, so it uses this frame's camera position.
+[ExecuteAlways]
 [DefaultExecutionOrder(100)]
 public class SkySun : MonoBehaviour
 {
     private static readonly int GlowId = Shader.PropertyToID("_GlowDir");
+    private static readonly int CloudColorId = Shader.PropertyToID("_CloudColor");
+    private static readonly int CloudAmountId = Shader.PropertyToID("_CloudAmount");
+    private static readonly int CloudHeightId = Shader.PropertyToID("_CloudHeight");
+    private static readonly int CloudScaleId = Shader.PropertyToID("_CloudScale");
+    private static readonly int CloudSpeedId = Shader.PropertyToID("_CloudSpeed");
+    private static readonly int CloudThicknessId = Shader.PropertyToID("_CloudThickness");
 
     [SerializeField] private Transform cam; // empty = the main camera
 
@@ -20,9 +27,12 @@ public class SkySun : MonoBehaviour
         if (cam == null && Camera.main != null) cam = Camera.main.transform;
     }
 
+    private void OnEnable() => ShareClouds();
+
     private void LateUpdate()
     {
-        if (cam == null) return;
+        ShareClouds(); // after MoodBlender, which changes the sky's cloud colour and amount
+        if (!Application.isPlaying || cam == null) return; // the sun only moves in Play mode
 
         // a negative X angle tips "forward" upward
         Vector3 direction = Quaternion.Euler(-elevation, azimuth, 0f) * Vector3.forward;
@@ -33,5 +43,20 @@ public class SkySun : MonoBehaviour
         // the sky's glow sits behind the sun (w = 1 tells the shader to use it)
         Material sky = RenderSettings.skybox;
         if (sky != null) sky.SetVector(GlowId, new Vector4(direction.x, direction.y, direction.z, 1f));
+    }
+
+    // The sun's shader draws the sky's clouds over itself, so it needs the same values.
+    private static void ShareClouds()
+    {
+        Material sky = RenderSettings.skybox;
+        if (sky == null || !sky.HasProperty(CloudScaleId)) return;
+
+        // a global vector isn't colour converted, so convert here
+        Shader.SetGlobalVector(CloudColorId, sky.GetColor(CloudColorId).linear);
+        Shader.SetGlobalFloat(CloudAmountId, sky.GetFloat(CloudAmountId));
+        Shader.SetGlobalFloat(CloudHeightId, sky.GetFloat(CloudHeightId));
+        Shader.SetGlobalFloat(CloudScaleId, sky.GetFloat(CloudScaleId));
+        Shader.SetGlobalFloat(CloudSpeedId, sky.GetFloat(CloudSpeedId));
+        Shader.SetGlobalFloat(CloudThicknessId, sky.GetFloat(CloudThicknessId));
     }
 }
