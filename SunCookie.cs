@@ -9,6 +9,7 @@ using UnityEngine.Rendering.Universal;
 public class SunCookie : MonoBehaviour
 {
     private const int Pixels = 1024;
+    private static readonly int ShadeId = Shader.PropertyToID("_CookieShade");
 
     [Header("Layout")]
     [SerializeField] private int seed = 4; // another number = another layout
@@ -54,7 +55,11 @@ public class SunCookie : MonoBehaviour
         if (isActiveAndEnabled) Build();
     }
 
-    private void OnDisable() => GetComponent<Light>().cookie = null;
+    private void OnDisable()
+    {
+        GetComponent<Light>().cookie = null;
+        Shader.SetGlobalVector(ShadeId, Vector4.zero);
+    }
 
     private void Build()
     {
@@ -81,6 +86,9 @@ public class SunCookie : MonoBehaviour
         texture.SetPixels(pixels);
         texture.Apply();
         Version++;
+
+        // the block shader needs the colour between squares (w = 1: the cookie is on)
+        Shader.SetGlobalVector(ShadeId, new Vector4(shadeColor.r, shadeColor.g, shadeColor.b, 1f));
 
         Light sun = GetComponent<Light>();
         sun.cookie = texture;

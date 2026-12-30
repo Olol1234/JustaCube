@@ -42,6 +42,7 @@ public class CookieBeams : MonoBehaviour
         public readonly List<Beam> beams = new List<Beam>();
         public Vector3 builtAt;
         public int version = -1;
+        public int zoneVersion = -1;
     }
 
     private readonly Dictionary<Camera, View> views = new Dictionary<Camera, View>();
@@ -66,8 +67,8 @@ public class CookieBeams : MonoBehaviour
 
         Vector3 eye = viewer != null ? viewer.position : target.transform.position;
         if (!views.TryGetValue(target, out View view)) views[target] = view = new View();
-        if (view.version != cookie.Version || Vector3.Distance(eye, view.builtAt) > RefreshDistance)
-            Find(view, eye);
+        bool changed = view.version != cookie.Version || view.zoneVersion != MoodZone.Version;
+        if (changed || Vector3.Distance(eye, view.builtAt) > RefreshDistance) Find(view, eye);
 
         block ??= new MaterialPropertyBlock();
         Quaternion towardSun = Quaternion.LookRotation(-transform.forward, transform.up);
@@ -98,6 +99,7 @@ public class CookieBeams : MonoBehaviour
     {
         view.builtAt = eye;
         view.version = cookie.Version;
+        view.zoneVersion = MoodZone.Version;
         List<Beam> beams = view.beams;
         beams.Clear();
 
@@ -122,7 +124,11 @@ public class CookieBeams : MonoBehaviour
                 if (!Physics.Raycast(from, forward, out RaycastHit hit, 700f, groundMask)) continue;
                 if (Vector3.Distance(hit.point, eye) > radius) continue;
 
-                beams.Add(new Beam { landing = hit.point, size = square.size, brightness = square.brightness });
+                // a weak or dead sun over that spot: a fainter ray, or none
+                float brightness = square.brightness * MoodZone.SunlightAt(hit.point);
+                if (brightness <= 0.01f) continue;
+
+                beams.Add(new Beam { landing = hit.point, size = square.size, brightness = brightness });
             }
         }
 
