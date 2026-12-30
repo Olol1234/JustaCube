@@ -20,6 +20,7 @@ public class CookieBeams : MonoBehaviour
     [Header("Look")]
     [SerializeField, Min(1f)] private float length = 150f;
     [SerializeField, Range(0f, 1f)] private float strength = 0.11f;
+    [SerializeField, Min(0.1f)] private float fadeHeight = 12f; // full strength this far above the landing
     [SerializeField] private LayerMask groundMask;
 
     private struct Beam
@@ -30,6 +31,8 @@ public class CookieBeams : MonoBehaviour
     }
 
     private static readonly int StrengthId = Shader.PropertyToID("_Strength");
+    private static readonly int FloorId = Shader.PropertyToID("_Floor");
+    private static readonly int FadeHeightId = Shader.PropertyToID("_FadeHeight");
     private const float RefreshDistance = 6f; // the viewer moves this far before the list is redone
     private const float Sink = 1f;            // extra depth into the ground, to leave no gap
 
@@ -80,6 +83,8 @@ public class CookieBeams : MonoBehaviour
             if (fade <= 0f) continue;
 
             block.SetFloat(StrengthId, strength * beam.brightness * fade);
+            block.SetFloat(FloorId, beam.landing.y);
+            block.SetFloat(FadeHeightId, fadeHeight);
             float sink = beam.size * stretch + Sink;
             Vector3 start = beam.landing + transform.forward * sink;
             Matrix4x4 matrix = Matrix4x4.TRS(start, towardSun, new Vector3(beam.size, beam.size, length + sink));
