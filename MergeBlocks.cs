@@ -2,12 +2,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-// Joins the blocks under this object into big meshes on play, so there is far less to draw.
+// Joins the blocks under the listed groups into big meshes on play, so there is far less to draw.
 // Only renderers are turned off. Colliders and the saved scene stay as they are.
 [DefaultExecutionOrder(-500)]
 public class MergeBlocks : MonoBehaviour
 {
     [SerializeField, Min(10f)] private float cellSize = 100f; // one mesh per material per area
+    [SerializeField] private Transform[] groups; // merged together. Empty = this object's children
 
     private struct Key
     {
@@ -50,7 +51,7 @@ public class MergeBlocks : MonoBehaviour
         var chunks = new Dictionary<Key, Chunk>();
         var sources = new Dictionary<Mesh, Source>();
 
-        foreach (MeshRenderer block in GetComponentsInChildren<MeshRenderer>())
+        foreach (MeshRenderer block in Blocks())
         {
             if (!CanMerge(block, out Mesh mesh)) continue;
 
@@ -93,6 +94,17 @@ public class MergeBlocks : MonoBehaviour
 
         if (output != null) Kill(output);
         output = null;
+    }
+
+    private List<MeshRenderer> Blocks()
+    {
+        var found = new List<MeshRenderer>();
+        if (groups == null || groups.Length == 0)
+            GetComponentsInChildren(found);
+        else
+            foreach (Transform group in groups)
+                if (group != null) found.AddRange(group.GetComponentsInChildren<MeshRenderer>());
+        return found;
     }
 
     private static bool CanMerge(MeshRenderer block, out Mesh mesh)
