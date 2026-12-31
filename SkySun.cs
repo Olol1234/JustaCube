@@ -13,6 +13,8 @@ public class SkySun : MonoBehaviour
     private static readonly int CloudScaleId = Shader.PropertyToID("_CloudScale");
     private static readonly int CloudSpeedId = Shader.PropertyToID("_CloudSpeed");
     private static readonly int CloudThicknessId = Shader.PropertyToID("_CloudThickness");
+    private static readonly int CloudShadowId = Shader.PropertyToID("_CloudShadow");
+    private static readonly int CloudSunDirId = Shader.PropertyToID("_CloudSunDir");
 
     [SerializeField] private Transform cam; // empty = the main camera
 
@@ -22,6 +24,12 @@ public class SkySun : MonoBehaviour
     [SerializeField, Min(1f)] private float distance = 3400f;
     [SerializeField, Min(0.01f)] private float size = 45f; // scale of the whole sun
 
+    [Header("Clouds over the world")]
+    [SerializeField, Range(0f, 1f)] private float cloudShadow = 0.6f; // shadows and ray fading, 0 = off
+
+    // a negative X angle tips "forward" upward
+    private Vector3 Direction => Quaternion.Euler(-elevation, azimuth, 0f) * Vector3.forward;
+
     private void Start()
     {
         if (cam == null && Camera.main != null) cam = Camera.main.transform;
@@ -29,13 +37,14 @@ public class SkySun : MonoBehaviour
 
     private void OnEnable() => ShareClouds();
 
+    private void OnDisable() => Shader.SetGlobalFloat(CloudShadowId, 0f);
+
     private void LateUpdate()
     {
         ShareClouds(); // after MoodBlender, which changes the sky's cloud colour and amount
         if (!Application.isPlaying || cam == null) return; // the sun only moves in Play mode
 
-        // a negative X angle tips "forward" upward
-        Vector3 direction = Quaternion.Euler(-elevation, azimuth, 0f) * Vector3.forward;
+        Vector3 direction = Direction;
 
         transform.position = cam.position + direction * distance;
         transform.localScale = Vector3.one * size; // every frame, so it can be tuned in Play mode
@@ -45,8 +54,8 @@ public class SkySun : MonoBehaviour
         if (sky != null) sky.SetVector(GlowId, new Vector4(direction.x, direction.y, direction.z, 1f));
     }
 
-    // The sun's shader draws the sky's clouds over itself, so it needs the same values.
-    private static void ShareClouds()
+    // The sun, ground and rays all read the sky's clouds, so they need the same values.
+    private void ShareClouds()
     {
         Material sky = RenderSettings.skybox;
         if (sky == null || !sky.HasProperty(CloudScaleId)) return;
@@ -58,5 +67,7 @@ public class SkySun : MonoBehaviour
         Shader.SetGlobalFloat(CloudScaleId, sky.GetFloat(CloudScaleId));
         Shader.SetGlobalFloat(CloudSpeedId, sky.GetFloat(CloudSpeedId));
         Shader.SetGlobalFloat(CloudThicknessId, sky.GetFloat(CloudThicknessId));
+        Shader.SetGlobalFloat(CloudShadowId, cloudShadow);
+        Shader.SetGlobalVector(CloudSunDirId, Direction);
     }
 }

@@ -31,7 +31,7 @@ public class CookieBeams : MonoBehaviour
     }
 
     private static readonly int StrengthId = Shader.PropertyToID("_Strength");
-    private static readonly int FloorId = Shader.PropertyToID("_Floor");
+    private static readonly int LandingId = Shader.PropertyToID("_Landing");
     private static readonly int FadeHeightId = Shader.PropertyToID("_FadeHeight");
     private const float RefreshDistance = 6f; // the viewer moves this far before the list is redone
     private const float Sink = 1f;            // extra depth into the ground, to leave no gap
@@ -84,7 +84,7 @@ public class CookieBeams : MonoBehaviour
             if (fade <= 0f) continue;
 
             block.SetFloat(StrengthId, strength * beam.brightness * fade);
-            block.SetFloat(FloorId, beam.landing.y);
+            block.SetVector(LandingId, beam.landing);
             block.SetFloat(FadeHeightId, fadeHeight);
             float sink = beam.size * stretch + Sink;
             Vector3 start = beam.landing + transform.forward * sink;
