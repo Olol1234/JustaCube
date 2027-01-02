@@ -57,7 +57,7 @@ public class InputReader : ScriptableObject
     private InputAction pauseAction;
     private InputAction[] skillActions;
     private Action<InputAction.CallbackContext>[] skillHandlers;   // kept so Disable can unsubscribe the same ones
-    private int users;
+    [NonSerialized] private int users;   // runtime only: must never be saved with the asset
 
     // Ref-counted so several listeners can share one reader safely.
     public void Enable()
